@@ -2,7 +2,7 @@
 
 **The college notice board, brought online.** Notices, events, team-finding, lost and found and chats for students, plus the academic side of campus: attendance registers, marks and results, and fee payments, each seen differently by students, faculty and the academic office.
 
-> **Live demo:** _add your Render URL here_ · sign in with one click as a student, a faculty member or the office. No sign-up needed.
+> **Live demo: [campus-connect-9mv5.onrender.com](https://campus-connect-9mv5.onrender.com)** · sign in with one click as a student, a faculty member or the office. No sign-up needed. It runs on Render's free plan, so the first visit after a quiet spell can take up to a minute to wake up.
 
 ![The board, signed in as a student](docs/screenshots/02-board.png)
 

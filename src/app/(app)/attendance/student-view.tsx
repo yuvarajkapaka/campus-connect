@@ -16,10 +16,11 @@ const MIN = MIN_ATTENDANCE * 100;
 function verdict(attended: number, held: number) {
   if (held === 0) return "No classes yet.";
   const recover = classesToRecover(attended, held, MIN_ATTENDANCE);
+  if (recover === 1) return "Attend the next class to get back to 75%.";
   if (recover > 0) return `Attend the next ${recover} in a row to get back to 75%.`;
   const miss = classesYouCanMiss(attended, held, MIN_ATTENDANCE);
   if (miss === 0) return "Right on the line. Do not miss the next one.";
-  return `You can miss ${miss} more and stay above 75%.`;
+  return `You can miss ${miss} more ${miss === 1 ? "class" : "classes"} and stay above 75%.`;
 }
 
 function Stat({ label, value, note }: { label: string; value: React.ReactNode; note?: React.ReactNode }) {
