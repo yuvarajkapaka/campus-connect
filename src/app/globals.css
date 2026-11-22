@@ -1,0 +1,266 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------
+   Campus Connect — design tokens
+   Everything visual comes from here. The default Tailwind palette,
+   radii and shadows are switched off on purpose so nothing off-token
+   can sneak into a page.
+   ------------------------------------------------------------------ */
+
+@theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  --radius-btn: 4px;
+  --radius-card: 6px;
+  --radius-bubble: 12px;
+
+  --ease-out-quiet: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-on-accent: var(--on-accent);
+  --color-accent-wash: var(--accent-wash);
+
+  --color-green: var(--green);
+  --color-green-text: var(--green-text);
+  --color-green-wash: var(--green-wash);
+  --color-blue: var(--blue);
+  --color-blue-text: var(--blue-text);
+  --color-blue-wash: var(--blue-wash);
+  --color-yellow: var(--yellow);
+  --color-yellow-text: var(--yellow-text);
+  --color-yellow-wash: var(--yellow-wash);
+  --color-red: var(--red);
+  --color-red-text: var(--red-text);
+  --color-focus: var(--focus);
+  --color-red-wash: var(--red-wash);
+
+  --color-sticky-yellow: var(--sticky-yellow);
+  --color-sticky-green: var(--sticky-green);
+  --color-sticky-blue: var(--sticky-blue);
+  --color-sticky-red: var(--sticky-red);
+
+  --color-white: #fff;
+  --color-black: #000;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --font-serif: var(--font-serif-face), Georgia, serif;
+  --font-sans: var(--font-sans-face), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-face), ui-monospace, "SF Mono", monospace;
+  /* Handwriting on sticky notes and polaroids */
+  --font-hand: var(--font-hand-face), "Comic Neue", cursive;
+  /* Wordmark and ticket dates only */
+  --font-display: var(--font-display-face), var(--font-serif-face), serif;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Blue-black fountain-pen ink on grey-white exam paper. Marigold is the one loud colour. */
+  --paper: #f1f2ee;
+  --surface: #ffffff;
+  --sunken: #e7e9e3;
+  --ink: #18202e;
+  --muted: #5a6271;
+  --line: #dcdfd8;
+  --line-strong: #c3c8bf;
+
+  --accent: #f2a33a;
+  /* Marigold is a fill colour; text-sized accent uses a deep turmeric so it passes AA */
+  --accent-text: #9a5b00;
+  --on-accent: #18202e;
+  /* Focus rings need 3:1 against the page, which marigold cannot give on light paper */
+  --focus: #2b5797;
+
+  --green: #2d6a4f;
+  --blue: #2b5797;
+  --yellow: #e9c04a;
+  --red: #b83a2b;
+  --red-text: #b83a2b;
+  --green-text: #2d6a4f;
+  --blue-text: #2b5797;
+  --yellow-text: #7a5600;
+
+  --wash-amount: 11%;
+  --sticky-amount: 30%;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* A classroom blackboard at night: navy-black, chalk-white ink, the same marigold */
+  --paper: #0f131a;
+  --surface: #171c25;
+  --sunken: #202734;
+  --ink: #e6e9ee;
+  --muted: #98a1b1;
+  --line: #262e3b;
+  --line-strong: #3a4454;
+
+  --accent: #f2a33a;
+  --accent-text: #f4b259;
+  --on-accent: #18202e;
+  --focus: #92b2e8;
+
+  --green: #2d6a4f;
+  --blue: #2b5797;
+  --yellow: #e9c04a;
+  --red: #b83a2b;
+  --red-text: #f08a7a;
+  --green-text: #7fc3a2;
+  --blue-text: #92b2e8;
+  --yellow-text: #e9c04a;
+
+  --wash-amount: 15%;
+  --sticky-amount: 17%;
+}
+
+/* Derived tints — resolved per theme scope, so nested light/dark panels work */
+:root,
+[data-theme] {
+  --accent-wash: color-mix(in srgb, var(--accent-text) var(--wash-amount), var(--surface));
+  --green-wash: color-mix(in srgb, var(--green-text) var(--wash-amount), var(--surface));
+  --blue-wash: color-mix(in srgb, var(--blue-text) var(--wash-amount), var(--surface));
+  --red-wash: color-mix(in srgb, var(--red-text) var(--wash-amount), var(--surface));
+  --yellow-wash: color-mix(in srgb, var(--yellow) calc(var(--wash-amount) * 1.6), var(--surface));
+
+  --sticky-yellow: color-mix(in srgb, var(--yellow) var(--sticky-amount), var(--surface));
+  --sticky-green: color-mix(in srgb, var(--green-text) calc(var(--sticky-amount) * 0.6), var(--surface));
+  --sticky-blue: color-mix(in srgb, var(--blue-text) calc(var(--sticky-amount) * 0.6), var(--surface));
+  --sticky-red: color-mix(in srgb, var(--red) calc(var(--sticky-amount) * 0.55), var(--surface));
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "kern";
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+    font-optical-sizing: auto;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  /*
+   * None of the brand fonts has an italic, so emphasis in headings is a
+   * highlighter stroke across the lower half of the word, not a fake slant.
+   */
+  h1 em,
+  h2 em,
+  h3 em,
+  .font-serif em,
+  .font-display em {
+    font-style: normal;
+    padding-inline: 0.06em;
+    background-image: linear-gradient(
+      transparent 60%,
+      color-mix(in srgb, var(--accent) 45%, transparent) 60%,
+      color-mix(in srgb, var(--accent) 45%, transparent) 90%,
+      transparent 90%
+    );
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  /* One stroke weight for every icon in the app */
+  .lucide {
+    stroke-width: 1.5;
+    flex-shrink: 0;
+  }
+}
+
+@layer components {
+  /* Meta line: timestamps, tags, counts */
+  .meta {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 16px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-feature-settings: "zero" 0;
+  }
+
+  .skeleton {
+    background: var(--sunken);
+    border-radius: 3px;
+    animation: skeleton-breathe 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes skeleton-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Printing a receipt prints only the receipt. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    border: 0;
+  }
+}
