@@ -92,9 +92,12 @@ export function backfillAttendance(db: DatabaseSync, from: string, to: string) {
   return added;
 }
 
-/** Carries the demo forward to today if a new IST day has started since it was last anchored. */
-export function advanceDemoClock(db: DatabaseSync, now = Date.now()) {
-  if (process.env.DEMO_CLOCK === "off") return;
+/**
+ * Carries the demo forward to today if a new IST day has started since it was last anchored.
+ * Returns "new-day" when it moved anything, so a hosted demo can choose to reset instead.
+ */
+export function advanceDemoClock(db: DatabaseSync, now = Date.now()): "new-day" | "same-day" | "off" {
+  if (process.env.DEMO_CLOCK === "off") return "off";
   const row = db.prepare("SELECT value FROM meta WHERE key = 'demo_anchor'").get() as { value: string } | undefined;
   const setAnchor = db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('demo_anchor', ?)");
 
@@ -107,7 +110,7 @@ export function advanceDemoClock(db: DatabaseSync, now = Date.now()) {
 
   const anchor = Number(row.value);
   const days = Math.round((istMidnight(now) - istMidnight(anchor)) / DAY);
-  if (days < 1) return;
+  if (days < 1) return "same-day";
 
   const elapsed = now - anchor;
   const weeks = Math.floor(days / 7) * 7;
@@ -138,4 +141,5 @@ export function advanceDemoClock(db: DatabaseSync, now = Date.now()) {
     db.exec("ROLLBACK");
     throw err;
   }
+  return "new-day";
 }

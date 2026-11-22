@@ -330,7 +330,8 @@ function migrate(db: DatabaseSync) {
 }
 
 function open() {
-  const dir = path.join(process.cwd(), "data");
+  // DATA_DIR lets a host put the database on a mounted disk; locally it is ./data.
+  const dir = process.env.DATA_DIR ?? path.join(process.cwd(), "data");
   mkdirSync(dir, { recursive: true });
   const db = new DatabaseSync(path.join(dir, "campus.db"));
   // Wait for a lock instead of failing if another process has the file for a moment.
@@ -366,7 +367,8 @@ const conn = () => {
   const now = Date.now();
   if (now - (globalForClock.__campusClockCheckedAt ?? 0) > 10 * 60_000) {
     globalForClock.__campusClockCheckedAt = now;
-    advanceDemoClock(db, now);
+    // A public demo starts every day clean; a local one carries yesterday's data forward.
+    if (advanceDemoClock(db, now) === "new-day" && process.env.DEMO_DAILY_RESET === "on") resetDemo();
   }
   return db;
 };
