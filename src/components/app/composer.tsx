@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Pin, X } from "lucide-react";
-import { createPost } from "@/lib/actions";
+import { createPost, updatePost } from "@/lib/actions";
 import type { PostCategory } from "@/lib/types";
 import { Avatar } from "@/components/ui/avatar";
 import { Button, IconButton } from "@/components/ui/button";
@@ -15,9 +15,9 @@ import { useStore } from "./store";
 
 const LIMIT = 280;
 
-/** "Pin a notice". Opens with N or the accent button; posts with ⌘↵. */
+/** "Pin a notice", or fix one already up. Opens with N or the accent button; posts with ⌘↵. */
 export function Composer() {
-  const { user, composerOpen, setComposerOpen, newFreshId } = useStore();
+  const { user, composerOpen, setComposerOpen, editing, newFreshId } = useStore();
   const router = useRouter();
   const pathname = usePathname();
   const [title, setTitle] = useState("");
@@ -28,6 +28,15 @@ export function Composer() {
   const [pending, startTransition] = useTransition();
 
   const over = body.length > LIMIT;
+
+  // Editing starts from what is on the board. Going back to a new notice starts blank,
+  // but closing and reopening an unfinished new one keeps the draft.
+  useEffect(() => {
+    setTitle(editing?.title ?? "");
+    setBody(editing?.body ?? "");
+    setCategory(editing?.category ?? "general");
+    setError(null);
+  }, [editing]);
 
   function close() {
     setComposerOpen(false);
@@ -44,22 +53,25 @@ export function Composer() {
     if (over) return;
 
     startTransition(async () => {
-      const result = await createPost({ id: newFreshId(), title, body, category, pinned });
+      const result = editing
+        ? await updatePost({ id: editing.id, title, body, category })
+        : await createPost({ id: newFreshId(), title, body, category, pinned });
       if (!result.ok) {
         setError(result.error);
         return;
       }
+      close();
+      if (editing) return;
       setTitle("");
       setBody("");
       setCategory("general");
       setPinned(false);
-      close();
       if (pathname !== "/") router.push("/");
     });
   }
 
   return (
-    <Modal open={composerOpen} onClose={close} label="Pin a notice">
+    <Modal open={composerOpen} onClose={close} label={editing ? "Edit notice" : "Pin a notice"}>
       <form
         onSubmit={submit}
         onKeyDown={(e) => {
@@ -119,7 +131,7 @@ export function Composer() {
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-3">
-          {user.role === "admin" ? (
+          {user.role === "admin" && !editing ? (
             <label className="flex items-center gap-2 text-sm">
               <input
                 type="checkbox"
@@ -140,7 +152,7 @@ export function Composer() {
             </Button>
             <Button variant="accent" type="submit" disabled={pending || over}>
               <Pin size={14} aria-hidden />
-              {pending ? "Pinning" : "Pin it"}
+              {editing ? (pending ? "Saving" : "Save changes") : pending ? "Pinning" : "Pin it"}
             </Button>
           </div>
         </div>

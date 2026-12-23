@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
-import type { User } from "@/lib/types";
+import type { FeedPost, User } from "@/lib/types";
 
 /* UI state shared across the shell. The data itself lives in the database. */
 
@@ -15,6 +15,9 @@ type Store = {
 
   composerOpen: boolean;
   setComposerOpen: (open: boolean) => void;
+  /** The notice being edited, or null when the composer is for a new one. */
+  editing: FeedPost | null;
+  editNotice: (post: FeedPost) => void;
 
   paletteOpen: boolean;
   /** true when the palette was opened from the keyboard: it then appears instantly */
@@ -27,7 +30,16 @@ const Ctx = createContext<Store | null>(null);
 
 export function StoreProvider({ user, children }: { user: User; children: React.ReactNode }) {
   const [freshId, setFreshId] = useState<string | null>(null);
-  const [composerOpen, setComposerOpen] = useState(false);
+  const [composerOpen, setOpen] = useState(false);
+  const [editing, setEditing] = useState<FeedPost | null>(null);
+  const setComposerOpen = useCallback((open: boolean) => {
+    if (open) setEditing(null);
+    setOpen(open);
+  }, []);
+  const editNotice = useCallback((post: FeedPost) => {
+    setEditing({ ...post }); // a new object each time, so an abandoned edit is not picked up again
+    setOpen(true);
+  }, []);
   const [palette, setPalette] = useState({ open: false, instant: false });
 
   const newFreshId = useCallback(() => {
@@ -49,12 +61,14 @@ export function StoreProvider({ user, children }: { user: User; children: React.
       newFreshId,
       composerOpen,
       setComposerOpen,
+      editing,
+      editNotice,
       paletteOpen: palette.open,
       paletteInstant: palette.instant,
       openPalette,
       closePalette,
     }),
-    [user, freshId, newFreshId, composerOpen, palette, openPalette, closePalette],
+    [user, freshId, newFreshId, composerOpen, setComposerOpen, editing, editNotice, palette, openPalette, closePalette],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

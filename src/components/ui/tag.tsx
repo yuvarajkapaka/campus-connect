@@ -1,4 +1,5 @@
 import { cn } from "@/lib/cn";
+import { Roll } from "./motion-bits";
 
 export type Tone = "neutral" | "accent" | "green" | "blue" | "yellow";
 
@@ -46,7 +47,7 @@ export function Chip({ children }: { children: React.ReactNode }) {
 export function Count({ children }: { children: React.ReactNode }) {
   return (
     <span className="meta inline-flex h-4 min-w-4 items-center justify-center rounded-[3px] bg-accent px-1 text-[10px] text-on-accent">
-      {children}
+      {typeof children === "number" ? <Roll value={children} /> : children}
     </span>
   );
 }

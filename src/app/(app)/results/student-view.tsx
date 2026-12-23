@@ -1,14 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { SemesterSheet } from "@/lib/academic-types";
 import { cn } from "@/lib/cn";
 import { EXTERNAL_MAX, INTERNAL_MAX, gpa, grade } from "@/lib/grades";
-import { ease, spring } from "@/lib/motion";
+import { ease, spring, springFast } from "@/lib/motion";
+import { CountUp } from "@/components/ui/motion-bits";
 import { PageHeader } from "@/components/app/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Tabs } from "@/components/ui/tabs";
 
 type Student = { name: string; rollNo: string | null; section: string | null; dept: string };
 
@@ -113,6 +113,73 @@ function Marksheet({ sheet, student }: { sheet: SemesterSheet; student: Student 
   );
 }
 
+/**
+ * One column per semester, oldest first: SGPA as a bar that grows up from the baseline.
+ * Also the semester picker. Unpublished semesters are an empty dashed column.
+ */
+function SemesterStrip({
+  sheets,
+  value,
+  onChange,
+}: {
+  sheets: SemesterSheet[];
+  value: number;
+  onChange: (semester: number) => void;
+}) {
+  const reduce = useReducedMotion();
+  const ordered = [...sheets].sort((a, b) => a.semester - b.semester);
+  return (
+    <div role="group" aria-label="Choose a semester" className="grid auto-cols-fr grid-flow-col gap-2 rounded-card border border-line bg-surface p-2">
+      {ordered.map((s, i) => {
+        const g = s.published ? gpa(s.rows) : null;
+        const on = s.semester === value;
+        return (
+          <button
+            key={s.semester}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onChange(s.semester)}
+            className={cn(
+              "group relative flex h-[118px] items-stretch gap-3 rounded-btn px-3 py-3 text-left transition-colors duration-150",
+              on ? "text-ink" : "text-muted hover:text-ink",
+            )}
+          >
+            {on ? (
+              <motion.span layoutId="sem-on" transition={springFast} className="absolute inset-0 rounded-btn bg-sunken" />
+            ) : null}
+            <span
+              aria-hidden
+              className={cn(
+                "relative w-2.5 shrink-0 overflow-hidden rounded-[2px]",
+                g === null ? "border border-dashed border-line-strong" : "bg-line",
+              )}
+            >
+              {g !== null ? (
+                <motion.span
+                  className={cn("absolute inset-x-0 bottom-0", on ? "bg-accent" : "bg-ink/60")}
+                  style={{ height: `${g * 10}%` }}
+                  initial={reduce ? false : { clipPath: "inset(100% 0 0 0)" }}
+                  animate={{ clipPath: "inset(0% 0 0 0)" }}
+                  transition={{ duration: 0.8, delay: 0.15 + i * 0.08, ease: [0.16, 1, 0.3, 1] }}
+                />
+              ) : null}
+            </span>
+            <span className="relative flex min-w-0 flex-col justify-end">
+              <span className="text-[26px] font-semibold leading-8 tracking-[-0.01em] text-ink">
+                {g !== null ? <CountUp value={g} decimals={2} delay={0.15 + i * 0.08} /> : "—"}
+              </span>
+              <span className="meta mt-0.5 truncate">
+                Sem {s.semester}
+                <span className="hidden sm:inline">{g !== null ? " · SGPA" : s.published ? " · no marks" : " · in progress"}</span>
+              </span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function StudentResults({ sheets, student }: { sheets: SemesterSheet[]; student: Student }) {
   const [sem, setSem] = useState(sheets.find((s) => s.published)?.semester ?? sheets[0]?.semester ?? 0);
 
@@ -138,26 +205,22 @@ export function StudentResults({ sheets, student }: { sheets: SemesterSheet[]; s
       <PageHeader
         kicker={`${student.section} · ${student.rollNo} · ${published.length} semesters published`}
         title={<em>Results</em>}
+        note={
+          cgpa === null ? undefined : cgpa >= 7.75 ? "first class, with distinction" : cgpa >= 6.5 ? "first class" : undefined
+        }
         action={
           cgpa !== null ? (
             <div className="text-right">
               <p className="meta text-muted">CGPA</p>
-              <p className="text-[34px] font-semibold leading-9 tabular-nums">{cgpa.toFixed(2)}</p>
+              <p className="text-[34px] font-semibold leading-9 tabular-nums">
+                <CountUp value={cgpa} decimals={2} />
+              </p>
             </div>
           ) : undefined
         }
       />
 
-      <Tabs
-        id="results-sem"
-        label="Semester"
-        value={String(sheet.semester)}
-        onChange={(v) => setSem(Number(v))}
-        tabs={sheets.map((s) => ({
-          value: String(s.semester),
-          label: `Semester ${s.semester}${s.published ? "" : " · in progress"}`,
-        }))}
-      />
+      <SemesterStrip sheets={sheets} value={sheet.semester} onChange={setSem} />
 
       <div className="mt-5">
         <AnimatePresence mode="wait" initial={false}>

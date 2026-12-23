@@ -7,6 +7,7 @@ import { rupeesInWords } from "@/lib/words";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Wordmark } from "@/components/ui/wordmark";
 import { PrintButton } from "./print-button";
+import { PrintReveal } from "@/components/ui/motion-bits";
 
 export const metadata = { title: "Receipt" };
 
@@ -54,7 +55,8 @@ export default async function ReceiptPage({ searchParams }: { searchParams: Prom
         <PrintButton />
       </div>
 
-      <article className="print-area mx-auto max-w-[560px] rounded-card border border-line bg-surface">
+      <PrintReveal className="mx-auto max-w-[560px]">
+      <article className="print-area rounded-card border border-line bg-surface">
         <header className="flex items-start justify-between gap-4 border-b-[3px] border-double border-line-strong px-6 py-5">
           <div>
             <Wordmark href="/fees" className="-ml-2" />
@@ -93,6 +95,7 @@ export default async function ReceiptPage({ searchParams }: { searchParams: Prom
           <p className="mt-2 text-sm text-muted">{rupeesInWords(receipt.amount)}.</p>
         </footer>
       </article>
+      </PrintReveal>
     </>
   );
 }

@@ -10,16 +10,8 @@ import { Button, IconButton } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { Tag } from "@/components/ui/tag";
-
-function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
-  return (
-    <div className="rounded-card border border-line bg-surface px-4 py-3">
-      <p className="text-[13px] text-muted">{label}</p>
-      <p className="mt-0.5 text-[26px] font-semibold leading-9 tabular-nums">{value}</p>
-      {note ? <p className="meta text-muted">{note}</p> : null}
-    </div>
-  );
-}
+import { CountUp, MeterFill } from "@/components/ui/motion-bits";
+import { cn } from "@/lib/cn";
 
 function RaiseFee({ open, onClose, sections }: { open: boolean; onClose: () => void; sections: string[] }) {
   const [title, setTitle] = useState("");
@@ -121,15 +113,44 @@ export function AdminFees({ overview, sections }: { overview: FeeOverview; secti
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Stat
-          label="Collected"
-          value={rupees(overview.collected)}
-          note={expected ? `${((overview.collected / expected) * 100).toFixed(0)}% of ${rupees(expected)}` : undefined}
-        />
-        <Stat label="Outstanding" value={rupees(overview.outstanding)} />
-        <Stat label="Students overdue" value={String(overview.overdueStudents)} note={`of ${overview.defaulters.length} who owe`} />
-      </div>
+      <section aria-label="Collection so far" className="rounded-card border border-line bg-surface px-5 py-5">
+        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+          <div>
+            <p className="text-[13px] text-muted">Collected this term</p>
+            <p className="mt-0.5 text-[44px] font-semibold leading-[48px] tracking-[-0.02em]">
+              <CountUp value={overview.collected} format={rupees} />
+            </p>
+          </div>
+          <dl className="flex gap-8 pb-1.5">
+            <div>
+              <dt className="meta text-muted">Outstanding</dt>
+              <dd className="text-[20px] font-semibold tabular-nums">
+                <CountUp value={overview.outstanding} format={rupees} delay={0.05} />
+              </dd>
+            </div>
+            <div>
+              <dt className="meta text-muted">Overdue</dt>
+              <dd className={cn("text-[20px] font-semibold", overview.overdueStudents > 0 && "text-red-text")}>
+                <CountUp value={overview.overdueStudents} delay={0.1} />
+                <span className="meta ml-1.5 text-muted">of {overview.defaulters.length} who owe</span>
+              </dd>
+            </div>
+          </dl>
+        </div>
+        <div
+          role="progressbar"
+          aria-label="Share of expected fees collected"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(expected ? (overview.collected / expected) * 100 : 0)}
+          className="relative mt-4 h-3 rounded-full bg-sunken"
+        >
+          <MeterFill value={expected ? (overview.collected / expected) * 100 : 0} color="var(--accent)" delay={0.15} />
+        </div>
+        <p className="meta mt-2 text-muted">
+          {Math.round(expected ? (overview.collected / expected) * 100 : 0)}% of {rupees(expected)} expected
+        </p>
+      </section>
 
       <h2 className="meta mb-2.5 mt-8 flex items-center gap-3 text-muted after:h-px after:flex-1 after:bg-line">
         By fee
@@ -161,7 +182,7 @@ export function AdminFees({ overview, sections }: { overview: FeeOverview; secti
                       aria-valuenow={Math.round(p)}
                       className="relative h-1.5 rounded-full bg-sunken"
                     >
-                      <span className="absolute inset-y-0 left-0 rounded-full bg-ink/75" style={{ width: `${p}%` }} />
+                      <MeterFill value={p} color="color-mix(in srgb, var(--ink) 75%, transparent)" delay={0.25} />
                     </div>
                     <p className="meta mt-1 text-muted">
                       {rupees(h.collected)} of {rupees(h.expected)}

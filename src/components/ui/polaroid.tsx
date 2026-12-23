@@ -1,4 +1,5 @@
 import { cn } from "@/lib/cn";
+import { Developing, PaperTilt } from "./motion-bits";
 import { Tag } from "./tag";
 
 export type LostFoundItem = {
@@ -27,6 +28,7 @@ export function Polaroid({
 }) {
   const lost = item.status === "lost";
   return (
+    <PaperTilt>
     <article
       className={cn(
         "flex flex-col rounded-[3px] border border-line bg-surface p-2 pb-3",
@@ -43,10 +45,11 @@ export function Polaroid({
       >
         {item.photo ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={item.photo} alt="" className="size-full object-cover" />
+          <img src={item.photo} alt={`Photo: ${item.caption}`} loading="lazy" className="size-full object-cover" />
         ) : (
           item.placeholder
         )}
+        <Developing />
         <Tag tone={lost ? "accent" : "green"} className="absolute left-1.5 top-1.5">
           {lost ? "Lost" : "Found"}
         </Tag>
@@ -57,5 +60,6 @@ export function Polaroid({
       </p>
       {action ? <div className="mt-auto px-0.5 pt-2.5">{action}</div> : null}
     </article>
+    </PaperTilt>
   );
 }

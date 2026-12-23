@@ -18,7 +18,10 @@ export default async function MorePage() {
     <>
       <PageHeader kicker="Everything else" title={<>More</>} />
 
-      <div className="flex items-center gap-3 rounded-card border border-line bg-surface p-3">
+      <Link
+        href="/account"
+        className="flex items-center gap-3 rounded-card border border-line bg-surface p-3 transition-colors duration-150 hover:border-line-strong"
+      >
         <Avatar name={user.name} size={40} />
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">{user.name}</p>
@@ -28,7 +31,9 @@ export default async function MorePage() {
               .join(" · ")}
           </p>
         </div>
-      </div>
+        <span className="meta text-muted">Account</span>
+        <ChevronRight size={16} aria-hidden className="text-muted" />
+      </Link>
 
       {navFor(user.role).map((group) => (
         <section key={group.label} className="mt-6">

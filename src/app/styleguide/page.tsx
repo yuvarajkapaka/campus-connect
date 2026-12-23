@@ -709,7 +709,7 @@ export default function Styleguide() {
             n="12"
             id="motion"
             title="Motion & keys"
-            note="Things materialise: a fade, an 8px rise and a touch of blur, on a spring that never overshoots. Exits are quieter than entrances. Nothing loops, and anything opened from the keyboard appears instantly. The one flourish is the pin drop when you post."
+            note="Things materialise: a fade, an 8px rise and a touch of blur, on a spring that never overshoots. Exits are quieter than entrances. Nothing loops, and anything opened from the keyboard appears instantly. Paper gets the flourishes: slips hang from their pins, tickets tear, polaroids develop."
           >
             <Specimen>
               <Label>Pin drop</Label>

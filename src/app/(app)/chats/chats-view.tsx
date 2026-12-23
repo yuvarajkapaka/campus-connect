@@ -4,11 +4,11 @@ import { firstName } from "@/lib/names";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { markRead, sendMessage } from "@/lib/actions";
-import { spring } from "@/lib/motion";
+import { spring, springFast } from "@/lib/motion";
 import type { ConversationLite, Msg } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { Avatar } from "@/components/ui/avatar";
@@ -202,12 +202,21 @@ export function ChatsView({
                     scroll={false}
                     aria-current={on ? "true" : undefined}
                     className={cn(
-                      "flex w-full items-center gap-2.5 px-3 py-3 text-left transition-colors duration-150 hover:bg-sunken",
-                      on && "md:bg-sunken",
+                      "relative flex w-full items-center gap-2.5 px-3 py-3 text-left transition-colors duration-150",
+                      !on && "hover:bg-sunken/60",
                     )}
                   >
-                    <Avatar name={c.name} />
-                    <span className="min-w-0 flex-1">
+                    {on ? (
+                      <motion.span
+                        layoutId="chat-marker"
+                        transition={springFast}
+                        className="absolute inset-0 hidden bg-sunken md:block"
+                      >
+                        <span className="absolute inset-y-2.5 left-0 w-[3px] rounded-r-full bg-accent" />
+                      </motion.span>
+                    ) : null}
+                    <Avatar name={c.name} className="relative" />
+                    <span className="relative min-w-0 flex-1">
                       <span className="flex items-baseline justify-between gap-2">
                         <span className={cn("truncate text-sm", c.unread ? "font-semibold" : "font-medium")}>
                           {c.name}

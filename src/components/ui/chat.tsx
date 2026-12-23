@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowUp, Paperclip } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 /**
@@ -71,19 +71,12 @@ export function ChatComposer({
         setText("");
       }}
     >
-      <button
-        type="button"
-        aria-label="Attach a file"
-        className="inline-flex size-8 items-center justify-center rounded-btn text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink"
-      >
-        <Paperclip size={16} aria-hidden />
-      </button>
       <input
         aria-label="Message"
         placeholder={placeholder}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        className="h-8 min-w-0 flex-1 bg-transparent px-1 text-sm text-ink placeholder:text-muted/80 focus:outline-none"
+        className="h-8 min-w-0 flex-1 bg-transparent px-2 text-sm text-ink placeholder:text-muted/80 focus:outline-none"
       />
       <button
         type="submit"

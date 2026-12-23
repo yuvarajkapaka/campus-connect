@@ -238,10 +238,202 @@
   }
 }
 
+/*
+ * The board itself: a felt panel with a faint grid of old pin holes,
+ * so notices read as slips pinned up rather than rows in a feed.
+ */
+.board {
+  background-color: var(--sunken);
+  background-image: radial-gradient(color-mix(in srgb, var(--ink) 11%, transparent) 0.8px, transparent 1.2px);
+  background-size: 18px 18px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.pin-head {
+  width: 13px;
+  height: 13px;
+  border-radius: 9999px;
+  background: var(--accent);
+  box-shadow:
+    inset -2px -2px 0 color-mix(in srgb, var(--ink) 22%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--ink) 55%, transparent),
+    1px 2px 2px color-mix(in srgb, var(--ink) 25%, transparent);
+}
+
+/*
+ * Page masthead. The highlighter is dragged across the title as the page opens,
+ * and the margin note is "written" left to right just after.
+ */
+.mast {
+  position: relative;
+  padding-bottom: 19px;
+}
+.mast::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-bottom: 3px double var(--line-strong);
+  transform-origin: left;
+  animation: rule 720ms cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+@keyframes rule {
+  from {
+    transform: scaleX(0);
+  }
+}
+.mast h1 {
+  animation: title-rise 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes title-rise {
+  from {
+    clip-path: inset(-10% -20% 100% -5%);
+    transform: translateY(0.4em);
+  }
+  to {
+    clip-path: inset(-10% -20% -20% -5%);
+  }
+}
+.mast h1 em,
+.hero em {
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  animation: highlight 650ms cubic-bezier(0.65, 0, 0.35, 1) 180ms both;
+}
+@keyframes highlight {
+  from {
+    background-size: 0% 100%;
+  }
+}
+.hero em {
+  animation-delay: 780ms;
+}
+.margin-note {
+  animation: write 900ms cubic-bezier(0.45, 0, 0.25, 1) 600ms both;
+}
+@keyframes write {
+  from {
+    clip-path: inset(-20% 100% -20% 0);
+  }
+  to {
+    clip-path: inset(-20% 0 -20% 0);
+  }
+}
+
+/*
+ * Sign-in page: the headline comes up word by word, then the preview board fills up the way a real one does. The headline settles,
+ * then each note is pinned on in turn: it comes down a little high and tilted, and lands.
+ * Plain CSS so it runs on first paint, before any JavaScript arrives.
+ */
+@keyframes settle-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+    filter: blur(4px);
+  }
+}
+@keyframes pin-on {
+  from {
+    opacity: 0;
+    transform: translateY(-18px) rotate(-2.5deg) scale(1.03);
+    filter: blur(3px);
+  }
+  60% {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+@keyframes pin-press {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(1.4);
+  }
+}
+@keyframes word-up {
+  from {
+    opacity: 0;
+    transform: translateY(0.45em);
+    filter: blur(6px);
+  }
+}
+.hero .word {
+  display: inline-block;
+  animation: word-up 640ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(80ms + var(--i, 0) * 55ms);
+}
+.settle-in {
+  animation: settle-in 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+.pin-on {
+  animation: pin-on 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(420ms + var(--i, 0) * 140ms);
+}
+/* Each pin goes in just after its note lands. */
+.pin-in {
+  animation: pin-press 260ms cubic-bezier(0.3, 0, 0.2, 1) both;
+  animation-delay: calc(820ms + var(--i, 0) * 140ms);
+}
+
+/* A thread run from pin to pin once they are all in. pathLength="1" on the path keeps this simple. */
+.thread {
+  stroke-dasharray: 1;
+  animation: thread 1100ms cubic-bezier(0.65, 0, 0.35, 1) 1350ms both;
+}
+@keyframes thread {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* The one scrap left on an empty board swings to rest from its pin, once. */
+.sway {
+  transform-box: view-box;
+  transform-origin: 51.5px 29.5px;
+  animation: sway 900ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both;
+}
+@keyframes sway {
+  from {
+    transform: rotate(-16deg);
+  }
+}
+
+/* While the next page is on its way, the current one steps back. The wait keeps quick visits flicker-free. */
+.page {
+  transition: opacity 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+.page[data-leaving="true"] {
+  opacity: 0.55;
+  transition: opacity 320ms cubic-bezier(0.2, 0, 0, 1) 160ms;
+}
+
+/*
+ * "Lights off": the new theme spreads out from the switch as a circle
+ * (see ThemeToggle, which sets --vt-x, --vt-y and --vt-r).
+ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation: lights 560ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+@keyframes lights {
+  from {
+    clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--vt-r, 150%) at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
+    animation-delay: 0s !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

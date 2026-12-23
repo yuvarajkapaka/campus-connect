@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Tag } from "@/components/ui/tag";
+import { MeterFill } from "@/components/ui/motion-bits";
 
 /** Plain progress bar for "marks entered". Ink, not status colours: incomplete is not an error. */
 function Progress({ done, total, label }: { done: number; total: number; label: string }) {
@@ -22,7 +23,7 @@ function Progress({ done, total, label }: { done: number; total: number; label: 
       aria-valuenow={done}
       className="relative h-1.5 w-full rounded-full bg-sunken"
     >
-      <span className="absolute inset-y-0 left-0 rounded-full bg-ink/75" style={{ width: `${p}%` }} />
+      <MeterFill value={p} color="color-mix(in srgb, var(--ink) 75%, transparent)" delay={0.2} />
     </div>
   );
 }

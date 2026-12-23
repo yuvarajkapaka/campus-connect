@@ -106,6 +106,21 @@ CREATE TABLE IF NOT EXISTS items (
   resolved INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS photos (
+  item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+  mime TEXT NOT NULL,
+  data BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  body TEXT NOT NULL,
+  href TEXT NOT NULL,
+  read INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, created_at DESC);
 CREATE TABLE IF NOT EXISTS pings (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
@@ -327,13 +342,21 @@ function migrate(db: DatabaseSync) {
   if (!cols.has("role")) db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'student'");
   if (!cols.has("section")) db.exec("ALTER TABLE users ADD COLUMN section TEXT");
   if (!cols.has("roll_no")) db.exec("ALTER TABLE users ADD COLUMN roll_no TEXT");
+
+  const postCols = (db.prepare("PRAGMA table_info(posts)").all() as { name: string }[]).map((c) => c.name);
+  if (!postCols.includes("edited")) db.exec("ALTER TABLE posts ADD COLUMN edited INTEGER NOT NULL DEFAULT 0");
 }
 
 function open() {
   // DATA_DIR lets a host put the database on a mounted disk; locally it is ./data.
   const dir = process.env.DATA_DIR ?? path.join(process.cwd(), "data");
   mkdirSync(dir, { recursive: true });
-  const db = new DatabaseSync(path.join(dir, "campus.db"));
+  return openCampus(path.join(dir, "campus.db"));
+}
+
+/** Opens a campus file, creating and seeding whatever is missing. Tests pass ":memory:". */
+export function openCampus(file: string) {
+  const db = new DatabaseSync(file);
   // Wait for a lock instead of failing if another process has the file for a moment.
   db.exec("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
@@ -358,12 +381,12 @@ function open() {
 // workers at once and none of them should touch the database. The handle is kept on
 // globalThis so hot reloads in dev reuse it. The name carries a schema version so a
 // changed schema gets a fresh connection, and its migration, without a restart.
-const globalForDb = globalThis as unknown as { __campusDbV3?: DatabaseSync };
+const globalForDb = globalThis as unknown as { __campusDbV4?: DatabaseSync };
 const globalForClock = globalThis as unknown as { __campusClockCheckedAt?: number };
 
 /** The connection, after carrying the demo forward if a new day has started (checked every 10 minutes). */
 const conn = () => {
-  const db = globalForDb.__campusDbV3 ?? (globalForDb.__campusDbV3 = open());
+  const db = globalForDb.__campusDbV4 ?? (globalForDb.__campusDbV4 = open());
   const now = Date.now();
   if (now - (globalForClock.__campusClockCheckedAt ?? 0) > 10 * 60_000) {
     globalForClock.__campusClockCheckedAt = now;
@@ -398,7 +421,7 @@ export function resetDemo() {
 }
 
 /** Typed helpers so callers do not sprinkle casts everywhere. */
-type Param = string | number | null;
+type Param = string | number | null | Uint8Array;
 // node:sqlite returns null-prototype rows, which React refuses to pass to client
 // components. Copying into plain objects here means no caller has to remember.
 const plain = <T>(row: unknown) => ({ ...(row as object) }) as T;

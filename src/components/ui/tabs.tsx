@@ -1,8 +1,9 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { cn } from "@/lib/cn";
 import { springFast } from "@/lib/motion";
+import { Roll } from "./motion-bits";
 
 /** Filter tabs. The underline slides between tabs instead of blinking. */
 export function Tabs<T extends string>({
@@ -43,7 +44,7 @@ export function Tabs<T extends string>({
           >
             {tab.label}
             {tab.count !== undefined ? (
-              <span className="meta text-[10px] text-muted">{tab.count}</span>
+              <span className="meta text-[10px] text-muted"><Roll value={tab.count} /></span>
             ) : null}
             {active ? (
               <motion.span

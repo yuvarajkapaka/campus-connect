@@ -101,7 +101,7 @@ export function RightRail({ data }: { data: RailData }) {
           {data.events.map((e) => (
             <li key={e.id}>
               <Link href="/events" className="block rounded-card">
-                <EventTicket event={e} compact />
+                <EventTicket event={e} compact torn={e.mine} />
               </Link>
             </li>
           ))}

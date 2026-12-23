@@ -9,7 +9,10 @@ import type {
   ItemIcon,
   LostItem,
   Msg,
+  Notification,
+  NotificationKind,
   Paper,
+  Person,
   PostCategory,
   Reply,
   Role,
@@ -30,6 +33,7 @@ export function listPosts(viewer: string): FeedPost[] {
     club_name: string | null;
     club_tone: Tone | null;
     pinned: number;
+    edited: number;
     created_at: number;
     name: string;
     dept: string;
@@ -62,6 +66,7 @@ export function listPosts(viewer: string): FeedPost[] {
     replies: r.replies,
     saved: r.saved === 1,
     mine: r.author_id === viewer,
+    edited: r.edited === 1,
     authorRole: r.role,
   }));
 }
@@ -97,6 +102,7 @@ export function listEvents(viewer: string): CampusEvent[] {
   const now = Date.now();
   return all<{
     id: string;
+    author_id: string;
     title: string;
     club_name: string;
     club_tone: Tone;
@@ -125,6 +131,7 @@ export function listEvents(viewer: string): CampusEvent[] {
       stub: e.stub ?? undefined,
       when: away <= 0 ? "today" : away < 7 ? "week" : "later",
       mine: e.mine === 1,
+      own: e.author_id === viewer,
     };
   });
 }
@@ -180,8 +187,10 @@ export function listItems(viewer: string): LostItem[] {
     icon: ItemIcon;
     created_at: number;
     pinged: number;
+    has_photo: number;
   }>(
     `SELECT i.*,
+       EXISTS (SELECT 1 FROM photos f WHERE f.item_id = i.id) AS has_photo,
        EXISTS (SELECT 1 FROM pings p WHERE p.item_id = i.id AND p.user_id = ?) AS pinged
      FROM items i WHERE i.resolved = 0 ORDER BY i.created_at DESC LIMIT 100`,
     viewer,
@@ -192,6 +201,7 @@ export function listItems(viewer: string): LostItem[] {
     place: i.place,
     date: dayMonth(i.created_at),
     icon: i.icon,
+    photo: i.has_photo === 1 ? `/api/photos/${i.id}` : undefined,
     pinged: i.pinged === 1,
     own: i.author_id === viewer,
   }));
@@ -339,6 +349,35 @@ export function listMessages(conversationId: string, viewer: string, after?: num
   }));
 }
 
+/* ---------------------------------------------------------- notifications */
+
+export function listNotifications(viewer: string): Notification[] {
+  const now = Date.now();
+  return all<{ id: string; kind: NotificationKind; body: string; href: string; read: number; created_at: number }>(
+    "SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 60",
+    viewer,
+  ).map((n) => ({
+    id: n.id,
+    kind: n.kind,
+    body: n.body,
+    href: n.href,
+    time: ago(n.created_at, now),
+    read: n.read === 1,
+  }));
+}
+
+export const unreadNotifications = (viewer: string) =>
+  get<{ n: number }>("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0", viewer)?.n ?? 0;
+
+/* ----------------------------------------------------------------- people */
+
+/** Every student, those still waiting for a section first. */
+export const listStudents = () =>
+  all<Person>(
+    `SELECT id, name, email, dept, year, section, roll_no AS rollNo FROM users
+     WHERE role = 'student' ORDER BY section IS NOT NULL, roll_no, created_at DESC, name LIMIT 500`,
+  );
+
 /* ----------------------------------------------------------------- search */
 
 export function searchAll(query: string): SearchHit[] {
@@ -374,7 +413,7 @@ export function searchAll(query: string): SearchHit[] {
     kind: "post",
     title: p.title ?? p.body,
     meta: `Notice · ${ago(p.created_at, now)}`,
-    href: "/",
+    href: `/?notice=${p.id}`,
   }));
 
   const teams = all<{ id: string; title: string }>(

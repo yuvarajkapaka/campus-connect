@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { MIN_ATTENDANCE } from "./academic-types";
 import { DAY, istDate, istMidnight, istNoon, istWeekday } from "./format";
 
 /*
@@ -35,6 +36,7 @@ const PAST: [table: string, column: string][] = [
   ["fees", "created_at"],
   ["payments", "paid_at"],
   ["class_sessions", "marked_at"],
+  ["notifications", "created_at"],
 ];
 
 const CALENDAR: [table: string, column: string][] = [
@@ -48,6 +50,17 @@ function chance(...parts: string[]) {
   let h = 2166136261;
   for (const ch of parts.join("|")) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
   return (h % 10_000) / 10_000;
+}
+
+/**
+ * Whether someone attends their next class, given the roll of the dice. Overrides it only when
+ * it would carry them across the minimum: a demo whose one shortage quietly heals itself,
+ * or that grows new ones, no longer matches the story it is there to tell.
+ */
+export function keepSide(attended: number, held: number, present: boolean, short: boolean) {
+  const next = (attended + (present ? 1 : 0)) / (held + 1);
+  if (short) return next >= MIN_ATTENDANCE ? false : present;
+  return next < MIN_ATTENDANCE ? true : present;
 }
 
 /** Fill in registers for every timetabled class between two ISO dates (inclusive). */
@@ -83,8 +96,10 @@ export function backfillAttendance(db: DatabaseSync, from: string, to: string) {
       addSession.run(id, slot.subject_id, iso, slot.period, slot.faculty_id, day);
       for (const { id: student } of students.all(slot.section) as { id: string }[]) {
         const r = rate.get(student, slot.subject_id) as { held: number; attended: number | null };
-        const p = r.held ? (r.attended ?? 0) / r.held : 0.85;
-        addMark.run(id, student, chance(student, slot.subject_id, iso) < p ? 1 : 0);
+        const attended = r.attended ?? 0;
+        const p = r.held ? attended / r.held : 0.85;
+        const present = chance(student, slot.subject_id, iso) < p;
+        addMark.run(id, student, keepSide(attended, r.held, present, p < MIN_ATTENDANCE) ? 1 : 0);
       }
       added++;
     }

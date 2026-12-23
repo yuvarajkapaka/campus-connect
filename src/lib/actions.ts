@@ -4,10 +4,13 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Tone } from "@/components/ui/tag";
-import { createSession, destroySession, requireUser } from "./auth";
+import { createSession, destroyOtherSessions, destroySession, requireUser } from "./auth";
 import { get, resetDemo, run } from "./db";
 import { DAY, chatTime } from "./format";
+import { notify } from "./notify";
 import { hashPassword, verifyPassword } from "./password";
+import { parsePhoto } from "./photo";
+import { isDemoAccount } from "./seed-academics";
 import {
   ensureConversation,
   insertMessage,
@@ -116,6 +119,21 @@ export async function signUp(_prev: AuthState, form: FormData): Promise<AuthStat
   redirect("/");
 }
 
+export async function changePassword(input: { current: string; next: string }): Promise<Result> {
+  const user = await requireUser();
+  // The demo logins are shared by every visitor, so nobody gets to lock the others out.
+  if (isDemoAccount(user.email)) return fail("This is a shared demo account, so its password stays put.");
+  const row = get<{ pass_hash: string }>("SELECT pass_hash FROM users WHERE id = ?", user.id);
+  if (!row || !verifyPassword(String(input.current ?? ""), row.pass_hash)) {
+    return fail("That is not your current password.");
+  }
+  const next = String(input.next ?? "");
+  if (next.length < 8) return fail("Passwords need at least 8 characters.");
+  run("UPDATE users SET pass_hash = ? WHERE id = ?", hashPassword(next), user.id);
+  await destroyOtherSessions(user.id);
+  return { ok: true };
+}
+
 export async function signOut() {
   await destroySession();
   redirect("/login");
@@ -150,6 +168,61 @@ export async function createPost(input: {
   return done();
 }
 
+/** Authors fix their own notices. The office can take notices down, but not reword them. */
+export async function updatePost(input: {
+  id: string;
+  title: string;
+  body: string;
+  category: PostCategory;
+}): Promise<Result> {
+  const user = await requireUser();
+  const body = longText(input.body, 280);
+  const title = text(input.title, 70);
+  if (!body) return fail("A blank notice is just a pin. Write something first.");
+  if (!POST_CATEGORIES.includes(input.category)) return fail("Pick where this notice goes.");
+  const changed = run(
+    "UPDATE posts SET title = ?, body = ?, category = ?, edited = 1 WHERE id = ? AND author_id = ?",
+    title || null,
+    body,
+    input.category,
+    String(input.id),
+    user.id,
+  );
+  if (changed.changes === 0) return fail("Only the person who pinned it can edit it.");
+  return done();
+}
+
+const REMOVABLE = {
+  notice: { table: "posts", label: "title", href: "/" },
+  reply: { table: "replies", label: "body", href: "/" },
+  event: { table: "events", label: "title", href: "/events" },
+  request: { table: "requests", label: "title", href: "/team" },
+  item: { table: "items", label: "caption", href: "/lost-found" },
+} as const;
+export type Removable = keyof typeof REMOVABLE;
+
+/** Takes something down. People remove what they posted; the office can remove anything. */
+export async function takeDown(kind: Removable, id: string): Promise<Result> {
+  const user = await requireUser();
+  // Object.hasOwn: `kind` comes from the client and picks a table name.
+  if (!Object.hasOwn(REMOVABLE, kind)) return fail("Nothing to take down.");
+  const { table, label, href } = REMOVABLE[kind];
+  const row = get<{ author_id: string; label: string | null }>(
+    `SELECT author_id, ${label} AS label FROM ${table} WHERE id = ?`,
+    String(id),
+  );
+  if (!row) return done(); // Someone got there first, which is what was asked for.
+  if (row.author_id !== user.id && user.role !== "admin") {
+    return fail("Only the person who posted it can take it down.");
+  }
+  run(`DELETE FROM ${table} WHERE id = ?`, String(id));
+  if (row.author_id !== user.id) {
+    const what = row.label ? `“${row.label.slice(0, 60)}”` : `your ${kind}`;
+    notify([row.author_id], "office", `The academic office took down ${what}.`, href);
+  }
+  return done();
+}
+
 export async function setSaved(postId: string, saved: boolean): Promise<Result> {
   const user = await requireUser();
   if (!get("SELECT 1 AS ok FROM posts WHERE id = ?", postId)) return fail("That notice is gone.");
@@ -167,7 +240,11 @@ export async function addReply(postId: string, rawBody: string): Promise<Result>
   const user = await requireUser();
   const body = longText(rawBody, 280);
   if (!body) return fail("Say something first.");
-  if (!get("SELECT 1 AS ok FROM posts WHERE id = ?", postId)) return fail("That notice is gone.");
+  const post = get<{ author_id: string; title: string | null; body: string }>(
+    "SELECT author_id, title, body FROM posts WHERE id = ?",
+    postId,
+  );
+  if (!post) return fail("That notice is gone.");
   run(
     "INSERT INTO replies (id, post_id, author_id, body, created_at) VALUES (?,?,?,?,?)",
     randomUUID(),
@@ -176,6 +253,10 @@ export async function addReply(postId: string, rawBody: string): Promise<Result>
     body,
     Date.now(),
   );
+  if (post.author_id !== user.id) {
+    const name = post.title ?? (post.body.length > 50 ? `${post.body.slice(0, 50).trimEnd()}…` : post.body);
+    notify([post.author_id], "reply", `${user.name} replied to “${name}”.`, `/?notice=${postId}`);
+  }
   return done();
 }
 
@@ -304,6 +385,8 @@ export async function createItem(input: {
   caption: string;
   place: string;
   icon: ItemIcon;
+  /** data: URL of an image already shrunk in the browser */
+  photo?: string | null;
 }): Promise<Result> {
   const user = await requireUser();
   const caption = text(input.caption, 48);
@@ -312,10 +395,13 @@ export async function createItem(input: {
   if (!place) return fail("Roughly where? A block name is fine.");
   if (input.status !== "lost" && input.status !== "found") return fail("Lost it, or found it?");
   const icon = ITEM_ICONS.includes(input.icon) ? input.icon : "other";
+  const photo = input.photo ? parsePhoto(input.photo) : null;
+  if (input.photo && !photo) return fail("That photo could not be read. Try another one.");
 
+  const id = freshId("items", input.id);
   run(
     "INSERT INTO items (id, author_id, status, caption, place, icon, created_at) VALUES (?,?,?,?,?,?,?)",
-    freshId("items", input.id),
+    id,
     user.id,
     input.status,
     caption,
@@ -323,6 +409,7 @@ export async function createItem(input: {
     icon,
     Date.now(),
   );
+  if (photo) run("INSERT INTO photos (item_id, mime, data) VALUES (?,?,?)", id, photo.mime, photo.data);
   return done();
 }
 
@@ -391,6 +478,37 @@ export async function markRead(conversationId: string): Promise<Result> {
   const user = await requireUser();
   if (!isMember(conversationId, user.id)) return fail("That chat is not yours.");
   touchRead(conversationId, user.id);
+  return done();
+}
+
+/* ---------------------------------------------------------- notifications */
+
+export async function markNotificationsRead(): Promise<Result> {
+  const user = await requireUser();
+  run("UPDATE notifications SET read = 1 WHERE user_id = ? AND read = 0", user.id);
+  return done();
+}
+
+/* ----------------------------------------------------------------- people */
+
+/** Office only: puts a student in a section, which is what opens attendance, results and fees to them. */
+export async function enrolStudent(input: { userId: string; section: string; rollNo: string }): Promise<Result> {
+  const user = await requireUser();
+  if (user.role !== "admin") return fail("Only the academic office can do that.");
+  const student = get<{ section: string | null }>(
+    "SELECT section FROM users WHERE id = ? AND role = 'student'",
+    String(input.userId),
+  );
+  if (!student) return fail("That student does not exist.");
+  if (student.section) return fail(`They are already in ${student.section}.`);
+  const section = text(input.section, 20);
+  if (!get("SELECT 1 AS ok FROM subjects WHERE section = ?", section)) return fail("Pick a section.");
+  const rollNo = text(input.rollNo, 12).toUpperCase();
+  if (!/^[0-9A-Z]{6,12}$/.test(rollNo)) return fail("Roll numbers are 6 to 12 letters and digits.");
+  if (get("SELECT 1 AS ok FROM users WHERE roll_no = ?", rollNo)) return fail(`${rollNo} is already taken.`);
+
+  run("UPDATE users SET section = ?, roll_no = ? WHERE id = ?", section, rollNo, String(input.userId));
+  notify([String(input.userId)], "office", `You are in ${section} now. Your roll number is ${rollNo}.`, "/attendance");
   return done();
 }
 

@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 import { Check, Plus, X } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { createEvent, setRsvp } from "@/lib/actions";
-import { enter, pinDrop, spring, stagger, swap } from "@/lib/motion";
+import { createEvent, setRsvp, takeDown } from "@/lib/actions";
+import { swap } from "@/lib/motion";
 import type { CampusEvent } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { useStore } from "@/components/app/store";
@@ -14,7 +14,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { EventTicket } from "@/components/ui/event-ticket";
 import { Input } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
+import { Pinned, Stamp } from "@/components/ui/motion-bits";
 import { Tabs } from "@/components/ui/tabs";
+import { TakeDown } from "@/components/ui/take-down";
 
 type Filter = "all" | "today" | "week" | "going";
 
@@ -140,7 +142,7 @@ function EventForm({ open, onClose }: { open: boolean; onClose: () => void }) {
 }
 
 export function EventsView({ events, today }: { events: CampusEvent[]; today: string }) {
-  const { freshId } = useStore();
+  const { user, freshId } = useStore();
   const [filter, setFilter] = useState<Filter>("all");
   const [formOpen, setFormOpen] = useState(false);
   const [rsvps, setRsvps] = useState<Record<string, boolean>>({});
@@ -172,6 +174,7 @@ export function EventsView({ events, today }: { events: CampusEvent[]; today: st
     { when: "later", label: "Later" },
   ] as const;
 
+  const existing = new Set(events.map((e) => e.id));
   let n = 0; // running index across groups, for the stagger
 
   return (
@@ -183,6 +186,10 @@ export function EventsView({ events, today }: { events: CampusEvent[]; today: st
             What&apos;s <em>on</em>
           </>
         }
+        note={(() => {
+          const n = events.filter((e) => e.when === "today").length;
+          return n ? `${n} happening today` : undefined;
+        })()}
         action={
           <Button variant="secondary" onClick={() => setFormOpen(true)}>
             <Plus size={14} aria-hidden />
@@ -235,27 +242,27 @@ export function EventsView({ events, today }: { events: CampusEvent[]; today: st
                   {g.label}
                 </h2>
                 <ul className="flex flex-col gap-2.5">
-                  {list.map((e) => {
-                    const fresh = e.id === freshId;
-                    return (
-                      <motion.li
-                        key={e.id}
-                        layout="position"
-                        initial={fresh ? pinDrop.initial : enter.initial}
-                        animate={fresh ? pinDrop.animate : enter.animate}
-                        transition={
-                          fresh
-                            ? { ...pinDrop.transition, layout: spring }
-                            : { ...spring, delay: stagger(n++), layout: spring }
-                        }
-                      >
-                        <EventTicket
-                          event={{ ...e, going: goingCount(e) }}
-                          action={<Rsvp going={isGoing(e)} title={e.title} onToggle={() => toggle(e)} />}
-                        />
-                      </motion.li>
-                    );
-                  })}
+                  <AnimatePresence mode="popLayout" custom={existing}>
+                    {list.map((e) => {
+                      return (
+                        <Pinned key={e.id} id={e.id} index={n++} fresh={e.id === freshId}>
+                          <EventTicket
+                            event={{ ...e, going: goingCount(e) }}
+                            action={
+                              <span className="flex flex-wrap items-center gap-2">
+                                {e.own || user.role === "admin" ? (
+                                  <TakeDown what={e.title} onConfirm={() => takeDown("event", e.id)} />
+                                ) : null}
+                                <Rsvp going={isGoing(e)} title={e.title} onToggle={() => toggle(e)} />
+                              </span>
+                            }
+                            stamp={<Stamp show={isGoing(e)}>Going</Stamp>}
+                            torn={isGoing(e)}
+                          />
+                        </Pinned>
+                      );
+                    })}
+                  </AnimatePresence>
                 </ul>
               </section>
             );

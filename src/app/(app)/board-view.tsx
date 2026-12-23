@@ -2,11 +2,11 @@
 
 import { firstName } from "@/lib/names";
 import { useEffect, useState, useTransition } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, Pin } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { ArrowUp, Pencil, Pin } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { addReply, getReplies, setSaved, startChat } from "@/lib/actions";
-import { enter, pinDrop, spring, stagger } from "@/lib/motion";
+import { addReply, getReplies, setSaved, startChat, takeDown } from "@/lib/actions";
+import { spring } from "@/lib/motion";
 import type { FeedPost, PostCategory, Reply } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { useStore } from "@/components/app/store";
@@ -15,9 +15,14 @@ import { Button } from "@/components/ui/button";
 import { PostCard } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Kbd } from "@/components/ui/kbd";
+import { Pinned } from "@/components/ui/motion-bits";
 import { Tabs } from "@/components/ui/tabs";
+import { TakeDown } from "@/components/ui/take-down";
 
 type Filter = "all" | "saved" | PostCategory;
+
+/** Slips on a real board are never quite straight. Kept tiny so text stays easy to read. */
+const slipTilt = ["-rotate-[0.6deg]", "rotate-[0.45deg]", "-rotate-[0.3deg]", "rotate-[0.6deg]", "-rotate-[0.4deg]"];
 
 /** The reply thread under a notice. Loads when opened. */
 function Replies({ postId }: { postId: string }) {
@@ -79,6 +84,18 @@ function Replies({ postId }: { postId: string }) {
                 </p>
                 <p className="whitespace-pre-line text-sm leading-[22px]">{r.body}</p>
               </div>
+              {r.mine || user.role === "admin" ? (
+                <TakeDown
+                  what={`reply by ${r.author}`}
+                  label="Remove"
+                  className="shrink-0"
+                  onConfirm={async () => {
+                    const result = await takeDown("reply", r.id);
+                    if (result.ok) setReplies(await getReplies(postId));
+                    return result;
+                  }}
+                />
+              ) : null}
             </li>
           ))}
         </ul>
@@ -117,13 +134,35 @@ function Replies({ postId }: { postId: string }) {
   );
 }
 
-export function BoardView({ posts, today }: { posts: FeedPost[]; today: string }) {
-  const { user, freshId, setComposerOpen } = useStore();
+export function BoardView({
+  posts,
+  today,
+  linked,
+}: {
+  posts: FeedPost[];
+  today: string;
+  /** From ?notice=: a notice someone followed a link to. */
+  linked: string | null;
+}) {
+  const { user, freshId, setComposerOpen, editNotice } = useStore();
   const [filter, setFilter] = useState<Filter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
   // What the user has toggled since the page loaded; the server value is the fallback.
   const [saves, setSaves] = useState<Record<string, boolean>>({});
   const [, startTransition] = useTransition();
+
+  const linkedGone = linked !== null && !posts.some((p) => p.id === linked);
+
+  // Following a link to a notice opens its replies and brings it into view.
+  useEffect(() => {
+    if (!linked) return;
+    setFilter("all");
+    setOpenId(linked);
+    const frame = requestAnimationFrame(() =>
+      document.getElementById(`notice-${linked}`)?.scrollIntoView({ block: "start" }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [linked]);
 
   const isSaved = (p: FeedPost) => saves[p.id] ?? p.saved;
   const feed = posts.filter((p) =>
@@ -150,6 +189,12 @@ export function BoardView({ posts, today }: { posts: FeedPost[]; today: string }
           </>
         }
       />
+
+      {linkedGone ? (
+        <p role="status" className="mb-4 rounded-card border border-dashed border-line-strong px-3 py-2.5 text-sm text-muted">
+          The notice you were looking for has been taken down.
+        </p>
+      ) : null}
 
       <button
         type="button"
@@ -204,35 +249,54 @@ export function BoardView({ posts, today }: { posts: FeedPost[]; today: string }
           }
         />
       ) : (
-        <ul className="mt-4 flex flex-col gap-3">
-          <AnimatePresence mode="popLayout" initial>
+        <ul className="board mt-4 flex flex-col gap-4 rounded-card px-2.5 pb-4 pt-5 sm:px-4">
+          <AnimatePresence mode="popLayout" custom={new Set(posts.map((p) => p.id))}>
             {feed.map((post, i) => {
-              const fresh = post.id === freshId;
               const open = openId === post.id;
               return (
-                <motion.li
+                <Pinned
                   key={post.id}
-                  layout="position"
-                  initial={fresh ? pinDrop.initial : enter.initial}
-                  animate={fresh ? pinDrop.animate : enter.animate}
-                  exit={enter.exit}
-                  transition={
-                    fresh
-                      ? { ...pinDrop.transition, layout: spring }
-                      : { ...spring, delay: stagger(i), layout: spring }
-                  }
+                  id={post.id}
+                  domId={`notice-${post.id}`}
+                  index={i}
+                  fresh={post.id === freshId}
+                  className="scroll-mt-28 md:scroll-mt-16"
                 >
                   <PostCard
+                    className={post.pinned ? undefined : slipTilt[i % slipTilt.length]}
+                    pin={post.pinned ? "center" : (["left", "right", "center"] as const)[i % 3]}
                     post={post}
                     saved={isSaved(post)}
                     onToggleSave={() => toggleSave(post)}
                     repliesOpen={open}
                     onToggleReplies={() => setOpenId(open ? null : post.id)}
+                    link={`/?notice=${post.id}`}
+                    manage={
+                      post.mine || user.role === "admin" ? (
+                        <>
+                          {post.mine ? (
+                            <button
+                              type="button"
+                              onClick={() => editNotice(post)}
+                              className="meta -mx-1.5 inline-flex h-7 items-center gap-1.5 rounded-btn px-1.5 text-muted transition-colors duration-150 hover:bg-sunken hover:text-ink"
+                            >
+                              <Pencil size={14} aria-hidden />
+                              Edit
+                            </button>
+                          ) : null}
+                          <TakeDown
+                            what={`notice by ${post.author}`}
+                            className="-mx-1.5"
+                            onConfirm={() => takeDown("notice", post.id)}
+                          />
+                        </>
+                      ) : undefined
+                    }
                     onMessage={post.mine ? undefined : () => startChat(post.authorId)}
                   >
                     {open ? <Replies postId={post.id} /> : null}
                   </PostCard>
-                </motion.li>
+                </Pinned>
               );
             })}
           </AnimatePresence>

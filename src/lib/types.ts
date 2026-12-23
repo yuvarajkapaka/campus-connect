@@ -30,6 +30,7 @@ export type FeedPost = Post & {
   category: PostCategory;
   saved: boolean;
   mine: boolean;
+  edited: boolean;
   authorRole: Role;
 };
 
@@ -48,6 +49,8 @@ export type CampusEvent = EventInfo & {
   when: "today" | "week" | "later";
   /** the signed-in user has RSVP'd */
   mine: boolean;
+  /** the signed-in user posted it */
+  own: boolean;
 };
 
 export type TeamCategory = "hackathons" | "projects" | "arts";
@@ -83,8 +86,30 @@ export type LostItem = {
   place: string;
   date: string;
   icon: ItemIcon;
+  photo?: string;
   pinged: boolean;
   own: boolean;
+};
+
+export type NotificationKind = "reply" | "result" | "fee" | "attendance" | "office";
+export type Notification = {
+  id: string;
+  kind: NotificationKind;
+  body: string;
+  href: string;
+  time: string;
+  read: boolean;
+};
+
+/** A student as the office sees them on the People page. */
+export type Person = {
+  id: string;
+  name: string;
+  email: string;
+  dept: string;
+  year: string;
+  section: string | null;
+  rollNo: string | null;
 };
 
 export type ConversationLite = {

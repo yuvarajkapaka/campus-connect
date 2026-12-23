@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 import { Check, CircleCheck, X } from "lucide-react";
 import { saveAttendance } from "@/lib/academic-actions";
 import type { RegisterState, SubjectRef } from "@/lib/academic-types";
@@ -10,9 +10,10 @@ import { PERIODS, PERIOD_TIMES } from "@/lib/academic-types";
 import { cn } from "@/lib/cn";
 import { isoLabel } from "@/lib/format";
 import { pct } from "@/lib/grades";
-import { swap } from "@/lib/motion";
+import { springFast, swap } from "@/lib/motion";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
+import { Roll } from "@/components/ui/motion-bits";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input, Select } from "@/components/ui/field";
 import { Tabs } from "@/components/ui/tabs";
@@ -169,7 +170,6 @@ export function FacultyRegister({
                   <button
                     type="button"
                     aria-pressed={here}
-                    aria-label={`${s.name}, ${here ? "present" : "absent"}. Tap to mark ${here ? "absent" : "present"}`}
                     onClick={() => setPresent((p) => ({ ...p, [s.id]: !here }))}
                     className="flex w-full items-center gap-3 py-2.5 text-left transition-colors duration-150 hover:bg-sunken/60"
                   >
@@ -184,7 +184,6 @@ export function FacultyRegister({
                       {s.held ? `${sofar.toFixed(0)}%` : "—"}
                     </span>
                     <span
-                      aria-hidden
                       className={cn(
                         "inline-flex h-7 w-[84px] shrink-0 items-center justify-center rounded-btn border text-xs font-medium",
                         "transition-[background-color,border-color,color] duration-150",
@@ -195,7 +194,7 @@ export function FacultyRegister({
                     >
                       <AnimatePresence mode="popLayout" initial={false}>
                         <motion.span key={here ? "p" : "a"} {...swap} className="inline-flex items-center gap-1">
-                          {here ? <Check size={13} /> : <X size={13} />}
+                          {here ? <Check size={13} aria-hidden /> : <X size={13} aria-hidden />}
                           {here ? "Present" : "Absent"}
                         </motion.span>
                       </AnimatePresence>
@@ -206,10 +205,18 @@ export function FacultyRegister({
             })}
           </ul>
 
-          <div className="sticky bottom-16 mt-3 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line-strong bg-surface px-3 py-2.5 md:bottom-4">
+          <div className="sticky bottom-16 mt-3 flex flex-wrap items-center justify-between gap-3 overflow-hidden rounded-card border border-line-strong bg-surface px-3 py-2.5 md:bottom-4">
+            {/* Share present, along the top edge. Springs with every tap, so the register feels counted. */}
+            <motion.span
+              aria-hidden
+              className="absolute inset-x-0 top-0 h-[3px] origin-left bg-green-text"
+              initial={false}
+              animate={{ scaleX: total ? count / total : 0 }}
+              transition={springFast}
+            />
             <p className="text-sm" aria-live="polite">
-              <span className="font-semibold tabular-nums">{count}</span> present ·{" "}
-              <span className="font-semibold tabular-nums">{total - count}</span> absent
+              <Roll value={count} className="align-bottom font-semibold" /> present ·{" "}
+              <Roll value={total - count} className="align-bottom font-semibold" /> absent
               {savedAt && !dirty ? (
                 <span className="meta ml-2 inline-flex items-center gap-1 text-green-text">
                   <CircleCheck size={12} aria-hidden /> Saved {savedAt}

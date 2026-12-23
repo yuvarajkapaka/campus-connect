@@ -3,7 +3,7 @@ import { StoreProvider } from "@/components/app/store";
 import { studentDesk } from "@/lib/academics";
 import { requireUser } from "@/lib/auth";
 import { todayLabel } from "@/lib/format";
-import { listEvents, listRequests, totalUnread } from "@/lib/queries";
+import { listEvents, listRequests, totalUnread, unreadNotifications } from "@/lib/queries";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -12,6 +12,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <StoreProvider user={user}>
       <Shell
         unread={totalUnread(user.id)}
+        notifications={unreadNotifications(user.id)}
         rail={{
           today: todayLabel(),
           events: listEvents(user.id).filter((e) => e.when === "today"),

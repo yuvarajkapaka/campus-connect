@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
+import { keepSide } from "./demo-clock";
 import { DAY, istDate, istNoon, istWeekday } from "./format";
 import { EXTERNAL_MAX, INTERNAL_MAX } from "./grades";
 import { hashPassword } from "./password";
-import { DEMO_PASSWORD } from "./seed";
+import { DEMO_PASSWORD, seedUsers } from "./seed";
 
 /*
  * Academic demo data: one CSE 3rd-year section with its faculty, timetable,
@@ -72,6 +73,11 @@ const timetable: Record<number, [string, number][]> = {
   5: [["CS503", 1], ["CS505", 2], ["CS504", 3], ["CS502", 4], ["CS501", 5]],
   6: [["CS501", 1], ["CS503", 2], ["CS505", 3]],
 };
+
+/** Accounts everyone shares on the public demo. Their passwords are printed on the sign-in page. */
+export const isDemoAccount = (email: string) =>
+  email === DEMO_ADMIN_EMAIL ||
+  [...faculty, ...students, ...seedUsers].some((u) => email === `${u.key}@campus.ac.in`);
 
 /** Subject-specific presence overrides, so the demo student has one shortage to deal with. */
 const presenceFor = (who: Stu, code: string, base: number) =>
@@ -155,6 +161,8 @@ export function seedAcademics(db: DatabaseSync) {
       "INSERT INTO class_sessions (id, subject_id, date, period, marked_by, marked_at) VALUES (?,?,?,?,?,?)",
     );
     const addMark = db.prepare("INSERT INTO attendance (session_id, student_id, present) VALUES (?,?,?)");
+    // Ananya is the demo student: short in CS504 and nowhere else, whatever day the demo is seeded.
+    const demoTally = new Map<string, { held: number; attended: number }>();
     const facultyOf = new Map(subjects.map((s) => [s.code, fac.get(s.by)!]));
     for (let back = 42; back >= 1; back--) {
       const iso = istDate(istNoon(today) - back * DAY);
@@ -166,8 +174,13 @@ export function seedAcademics(db: DatabaseSync) {
         const sid = randomUUID();
         addSession.run(sid, subj.get(code)!, iso, period, facultyOf.get(code)!, istNoon(iso));
         for (const s of students) {
-          const present = rand() < presenceFor(s.key, code, s.presence) ? 1 : 0;
-          addMark.run(sid, stu.get(s.key)!, present);
+          let present = rand() < presenceFor(s.key, code, s.presence);
+          if (s.key === "ananya") {
+            const t = demoTally.get(code) ?? { held: 0, attended: 0 };
+            present = keepSide(t.attended, t.held, present, code === "CS504");
+            demoTally.set(code, { held: t.held + 1, attended: t.attended + (present ? 1 : 0) });
+          }
+          addMark.run(sid, stu.get(s.key)!, present ? 1 : 0);
         }
       }
     }
@@ -230,6 +243,21 @@ export function seedAcademics(db: DatabaseSync) {
     // The fine that started over a highlighted Galvin.
     const fine = randomUUID();
     addFee.run(fine, stu.get("ananya")!, "Library fine · Galvin OS, 12 days late", 120, days(-5), days(-12));
+
+    // What was waiting for the demo student when they last looked away.
+    const addNote = db.prepare(
+      "INSERT INTO notifications (id, user_id, kind, body, href, read, created_at) VALUES (?,?,?,?,?,?,?)",
+    );
+    const mine = stu.get("ananya")!;
+    const techtonic = db
+      .prepare("SELECT id FROM posts WHERE author_id = ? AND pinned = 1 LIMIT 1")
+      .get(mine) as { id: string } | undefined;
+    const ago = (mins: number) => now - mins * 60_000;
+    if (techtonic) {
+      addNote.run(randomUUID(), mine, "reply", "Farhan Sheikh replied to “Techtonic '26 registrations close this Friday”.", `/?notice=${techtonic.id}`, 0, ago(40));
+    }
+    addNote.run(randomUUID(), mine, "attendance", "You are below 75% in Theory of Computation.", "/attendance", 0, ago(60 * 20));
+    addNote.run(randomUUID(), mine, "fee", "New fee: Exam fee · Semester 5, ₹1,850.", "/fees", 1, ago(60 * 24 * 3));
 
     db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('receipt_seq', ?)").run(String(receipt));
     db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('academics_seeded', ?)").run(String(now));

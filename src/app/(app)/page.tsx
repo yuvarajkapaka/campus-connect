@@ -5,7 +5,18 @@ import { BoardView } from "./board-view";
 
 export const metadata = { title: "Board" };
 
-export default async function BoardPage() {
+export default async function BoardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ notice?: string | string[] }>;
+}) {
   const user = await requireUser();
-  return <BoardView posts={listPosts(user.id)} today={todayLabel()} />;
+  const { notice } = await searchParams;
+  return (
+    <BoardView
+      posts={listPosts(user.id)}
+      today={todayLabel()}
+      linked={typeof notice === "string" ? notice : null}
+    />
+  );
 }

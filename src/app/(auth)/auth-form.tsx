@@ -30,13 +30,13 @@ function DemoButton({ demo }: { demo: Demo }) {
       <button
         type="submit"
         disabled={pending}
-        className="flex w-full items-center justify-between gap-3 rounded-btn border border-line-strong bg-surface px-3 py-2 text-left transition-[background-color,scale] duration-150 ease-out-quiet hover:bg-sunken active:scale-[0.99] disabled:opacity-60"
+        className="group flex w-full items-center justify-between gap-3 rounded-btn border border-line-strong bg-surface px-3 py-2 text-left transition-[background-color,border-color,scale] duration-150 ease-out-quiet hover:border-muted hover:bg-sunken active:scale-[0.99] disabled:opacity-60"
       >
         <span>
           <span className="block text-sm font-medium">{pending ? "Opening…" : demo.role}</span>
           <span className="meta block text-muted">{demo.who}</span>
         </span>
-        <ArrowRight size={16} aria-hidden className="text-muted" />
+        <ArrowRight size={16} aria-hidden className="text-muted transition-[translate,color] duration-200 ease-out-quiet group-hover:translate-x-1 group-hover:text-ink" />
       </button>
       <ErrorNote state={state} />
     </form>

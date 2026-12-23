@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 import { Check, Plus, X } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { createRequest, setAsked } from "@/lib/actions";
-import { enter, pinDrop, spring, stagger, swap } from "@/lib/motion";
+import { createRequest, setAsked, takeDown } from "@/lib/actions";
+import { swap } from "@/lib/motion";
 import type { TeamCategory, TeamPost } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { useStore } from "@/components/app/store";
@@ -13,8 +13,10 @@ import { Button, IconButton } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input, Select, Textarea } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
+import { Pinned } from "@/components/ui/motion-bits";
 import { StickyNote } from "@/components/ui/sticky-note";
 import { Tabs } from "@/components/ui/tabs";
+import { TakeDown } from "@/components/ui/take-down";
 
 type Filter = "all" | TeamCategory;
 const tilts = ["left", "right", "none", "right", "none", "left"] as const;
@@ -25,7 +27,7 @@ function JoinButton({ asked, onAsk, title }: { asked: boolean; onAsk: () => void
       type="button"
       onClick={onAsk}
       aria-pressed={asked}
-      aria-label={asked ? `Asked to join ${title}. Click to withdraw` : `Ask to join ${title}`}
+      aria-label={`${asked ? "Asked" : "I'm in"}: ${title}`}
       title={asked ? "Withdraw" : "Sends the poster a chat message"}
       className={cn(
         "inline-flex h-7 shrink-0 items-center rounded-btn border px-2.5 text-xs font-medium text-ink",
@@ -148,7 +150,7 @@ function RequestForm({ open, onClose }: { open: boolean; onClose: () => void }) 
 }
 
 export function TeamView({ requests }: { requests: TeamPost[] }) {
-  const { freshId } = useStore();
+  const { user, freshId } = useStore();
   const [filter, setFilter] = useState<Filter>("all");
   const [formOpen, setFormOpen] = useState(false);
   const [asks, setAsks] = useState<Record<string, boolean>>({});
@@ -175,6 +177,7 @@ export function TeamView({ requests }: { requests: TeamPost[] }) {
             Team <em>Finder</em>
           </>
         }
+        note="three's a team, four's a startup"
         action={
           <Button variant="secondary" onClick={() => setFormOpen(true)}>
             <Plus size={14} aria-hidden />
@@ -211,37 +214,24 @@ export function TeamView({ requests }: { requests: TeamPost[] }) {
         />
       ) : (
         <ul className="mt-7 grid gap-x-5 gap-y-7 sm:grid-cols-2">
-          <AnimatePresence mode="popLayout" initial>
+          <AnimatePresence mode="popLayout" custom={new Set(requests.map((x) => x.id))}>
             {shown.map((r, i) => {
-              const fresh = r.id === freshId;
               return (
-                <motion.li
-                  key={r.id}
-                  layout="position"
-                  className="flex"
-                  initial={fresh ? pinDrop.initial : enter.initial}
-                  animate={fresh ? pinDrop.animate : enter.animate}
-                  exit={enter.exit}
-                  transition={
-                    fresh
-                      ? { ...pinDrop.transition, layout: spring }
-                      : { ...spring, delay: stagger(i), layout: spring }
-                  }
-                >
+                <Pinned key={r.id} id={r.id} index={i} fresh={r.id === freshId} className="flex">
                   <StickyNote
                     className="w-full"
                     request={r}
                     paper={r.paper}
                     tilt={tilts[i % tilts.length]}
                     action={
-                      r.own ? (
-                        <span className="meta shrink-0 text-ink/70">Your note</span>
+                      r.own || user.role === "admin" ? (
+                        <TakeDown what={r.title} className="shrink-0" onConfirm={() => takeDown("request", r.id)} />
                       ) : (
                         <JoinButton asked={isAsked(r)} title={r.title} onAsk={() => toggle(r)} />
                       )
                     }
                   />
-                </motion.li>
+                </Pinned>
               );
             })}
           </AnimatePresence>

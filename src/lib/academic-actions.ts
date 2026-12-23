@@ -2,11 +2,12 @@
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { PERIODS } from "./academic-types";
+import { MIN_ATTENDANCE, PERIODS } from "./academic-types";
 import { getSubject } from "./academics";
 import { requireUser } from "./auth";
 import { all, get, run } from "./db";
-import { DAY, istDate, istNoon } from "./format";
+import { DAY, istDate, istNoon, rupees } from "./format";
+import { notify } from "./notify";
 import { EXTERNAL_MAX, INTERNAL_MAX } from "./grades";
 import type { Result } from "./types";
 
@@ -72,6 +73,7 @@ export async function saveAttendance(input: {
     input.period,
   );
   const sessionId = existing?.id ?? randomUUID();
+  const before = shortIn(subject.id);
 
   run("BEGIN");
   try {
@@ -102,7 +104,22 @@ export async function saveAttendance(input: {
     run("ROLLBACK");
     throw err;
   }
+  // Told once, when they cross the line, not after every class they stay under it.
+  const crossed = [...shortIn(subject.id)].filter((id) => !before.has(id));
+  notify(crossed, "attendance", `You are below 75% in ${subject.name}.`, "/attendance");
   return done();
+}
+
+/** Students currently under the minimum in a subject. */
+function shortIn(subjectId: string) {
+  return new Set(
+    all<{ id: string }>(
+      `SELECT a.student_id AS id FROM attendance a JOIN class_sessions c ON c.id = a.session_id
+       WHERE c.subject_id = ? GROUP BY a.student_id HAVING AVG(a.present) < ?`,
+      subjectId,
+      MIN_ATTENDANCE,
+    ).map((r) => r.id),
+  );
 }
 
 /* ------------------------------------------------------------------- marks */
@@ -197,6 +214,12 @@ export async function publishResults(input: { semester: number; section: string 
     input.section,
   );
   if (changed.changes === 0) return fail("Those results are already out.");
+  notify(
+    all<{ id: string }>("SELECT id FROM users WHERE role = 'student' AND section = ?", input.section).map((s) => s.id),
+    "result",
+    `Semester ${input.semester} results are out.`,
+    "/results",
+  );
   return done();
 }
 
@@ -297,6 +320,7 @@ export async function raiseFee(input: {
     run("ROLLBACK");
     throw err;
   }
+  notify(students.map((s) => s.id), "fee", `New fee: ${title}, ${rupees(amount)}.`, "/fees");
   return done();
 }
 

@@ -22,9 +22,11 @@ function QuietBoard() {
       {/* cobweb, top-right */}
       <path d="M106 24c-8 0-14-6-14-16M106 17c-4 0-7-3-7-9M105 9 94 20" className="text-line-strong" />
       {/* scrap hanging by one corner */}
-      <path d="m43 29 17-3 3 15-6 5-11 2z" />
-      <path d="m57 46 .5-5.5L63 41" />
-      <path d="M48 35.5 56 34M49 40l5-.8" className="text-line-strong" />
+      <g className="sway">
+        <path d="m43 29 17-3 3 15-6 5-11 2z" />
+        <path d="m57 46 .5-5.5L63 41" />
+        <path d="M48 35.5 56 34M49 40l5-.8" className="text-line-strong" />
+      </g>
       <circle cx="51.5" cy="29.5" r="3" fill="var(--accent)" stroke="none" />
       {/* holes where notices used to be */}
       <path d="M78 34h.01M30 50h.01M86 52h.01M27 22h.01" strokeWidth="2.5" className="text-line-strong" />

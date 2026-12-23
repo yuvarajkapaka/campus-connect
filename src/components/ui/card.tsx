@@ -1,25 +1,28 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 import { Bookmark, Check, Link2, MessageSquare, Pin, Send } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { swap } from "@/lib/motion";
 import { Avatar } from "./avatar";
+import { PinHead, Roll } from "./motion-bits";
 import { Tag, type Tone } from "./tag";
 
 /** The plain surface. 1px line, 6px corners, no shadow. */
 export function Card({
   className,
   children,
+  style,
   as: As = "div",
 }: {
   className?: string;
+  style?: React.CSSProperties;
   children: React.ReactNode;
   as?: "div" | "article" | "section" | "li";
 }) {
   return (
-    <As className={cn("rounded-card border border-line bg-surface", className)}>{children}</As>
+    <As style={style} className={cn("rounded-card border border-line bg-surface", className)}>{children}</As>
   );
 }
 
@@ -36,10 +39,14 @@ export type Post = {
   saved?: boolean;
   /** Faculty and office notices are tagged so they stand out from student posts. */
   authorRole?: "student" | "faculty" | "admin";
+  edited?: boolean;
 };
 
 const actionClass =
   "meta -mx-1.5 inline-flex h-7 items-center gap-1.5 rounded-btn px-1.5 transition-colors duration-150 hover:bg-sunken hover:text-ink";
+
+/** Where the pin sits along the top edge. */
+const pinAt = { left: "18%", center: "50%", right: "82%" };
 
 /** Icon + label that cross-fades in place when its state flips. */
 function Swap({ id, children }: { id: string; children: React.ReactNode }) {
@@ -64,24 +71,35 @@ export function PostCard({
   repliesOpen,
   onToggleReplies,
   onMessage,
+  link,
+  manage,
+  className,
+  pin = "center",
   children,
 }: {
   post: Post;
+  /** Where the pin went in. Varied along the board so it does not look stamped out. */
+  pin?: "left" | "center" | "right";
   saved?: boolean;
   onToggleSave?: () => void;
   repliesOpen?: boolean;
   onToggleReplies?: () => void;
   /** Shown as "Message" for notices written by someone else. */
   onMessage?: () => void;
+  /** Path to this notice, for "Copy link". Defaults to the current page. */
+  link?: string;
+  /** Edit and take-down controls, for people allowed to use them. */
+  manage?: React.ReactNode;
   /** The reply thread, rendered under the footer when open. */
   children?: React.ReactNode;
+  className?: string;
 }) {
   const [localSaved, setLocalSaved] = useState(Boolean(post.saved));
   const [copied, setCopied] = useState(false);
   const saved = savedProp ?? localSaved;
 
   function copyLink() {
-    navigator.clipboard?.writeText(window.location.href).catch(() => {});
+    navigator.clipboard?.writeText(link ? new URL(link, window.location.origin).href : window.location.href).catch(() => {});
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1600);
   }
@@ -89,15 +107,28 @@ export function PostCard({
   const replyLabel = (
     <>
       <MessageSquare size={14} aria-hidden />
-      {post.replies}
+      <Roll value={post.replies} />
       <span className="sr-only">{post.replies === 1 ? "reply" : "replies"}</span>
     </>
   );
 
   return (
-    <Card as="article" className="p-4">
+    <Card
+      as="article"
+      // Hung from its pin: under the cursor the slip swings straight about that point.
+      style={{ transformOrigin: `${pinAt[pin]} 0` }}
+      className={cn(
+        "relative transition-[border-color,rotate] duration-500 ease-out-quiet hover:rotate-0",
+        post.pinned ? "border-l-[3px] border-l-accent px-5 pb-4 pt-5" : "p-4 pt-5 hover:border-line-strong",
+        className,
+      )}
+    >
+      {/* The pin holding the slip to the board. */}
+      <span className="absolute -top-[7px] flex -translate-x-1/2" style={{ left: pinAt[pin] }}>
+        <PinHead />
+      </span>
       {post.pinned ? (
-        <p className="meta mb-3 flex items-center gap-1.5 border-b border-dashed border-line pb-2.5 text-accent-text">
+        <p className="meta mb-3 flex items-center gap-1.5 text-accent-text">
           <Pin size={12} aria-hidden />
           Pinned to the top
         </p>
@@ -115,13 +146,19 @@ export function PostCard({
           <p className="meta text-muted">
             {post.dept} <span aria-hidden>·</span> {post.year} <span aria-hidden>·</span>{" "}
             <time>{post.time}</time>
+            {post.edited ? " · edited" : null}
           </p>
         </div>
       </header>
 
       <div className="mt-3">
         {post.title ? (
-          <h3 className="mb-1 font-serif text-[22px] font-semibold leading-[26px]">
+          <h3
+            className={cn(
+              "mb-1 font-serif font-semibold",
+              post.pinned ? "text-[30px] leading-[34px] tracking-[-0.01em]" : "text-[22px] leading-[26px]",
+            )}
+          >
             {post.title}
           </h3>
         ) : null}
@@ -164,6 +201,7 @@ export function PostCard({
             Message
           </button>
         ) : null}
+        {manage}
       </footer>
 
       {children}

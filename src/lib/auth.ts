@@ -32,6 +32,12 @@ export async function destroySession() {
   jar.delete(COOKIE);
 }
 
+/** Signs the user out everywhere except the browser making this request. */
+export async function destroyOtherSessions(userId: string) {
+  const token = (await cookies()).get(COOKIE)?.value ?? "";
+  run("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?", userId, hashToken(token));
+}
+
 /** The signed-in user, or null. Cached for the duration of one request. */
 export const getUser = cache(async (): Promise<User | null> => {
   const token = (await cookies()).get(COOKIE)?.value;

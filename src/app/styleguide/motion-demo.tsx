@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Pin, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ease, pinDrop, spring } from "@/lib/motion";
@@ -15,7 +15,7 @@ const notices = [
 
 
 
-/** The only "big" motion in the app: a new post drops onto the board like a pinned note. */
+/** A new post drops onto the board like a pinned note. */
 export function PinDropDemo() {
   const [count, setCount] = useState(1);
   const reduce = useReducedMotion();

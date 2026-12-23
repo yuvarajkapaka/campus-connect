@@ -1,5 +1,6 @@
 import { CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { MeterFill } from "./motion-bits";
 
 export type AttendanceStatus = "safe" | "close" | "short";
 
@@ -10,7 +11,7 @@ export function statusOf(pct: number, min = 75): AttendanceStatus {
 }
 
 // Fill carries the status; the track is a lighter step of the same colour, so state reads across the bar.
-const fills: Record<AttendanceStatus, string> = {
+export const fills: Record<AttendanceStatus, string> = {
   safe: "var(--green-text)",
   close: "var(--accent)",
   short: "var(--red-text)",
@@ -28,6 +29,7 @@ export function Meter({
   min = 75,
   label,
   thin,
+  delay,
   className,
 }: {
   /** 0–100 */
@@ -36,6 +38,8 @@ export function Meter({
   /** Accessible name, e.g. "Operating Systems attendance" */
   label: string;
   thin?: boolean;
+  /** Seconds before the fill draws in, to follow a staggered list. */
+  delay?: number;
   className?: string;
 }) {
   const status = statusOf(value, min);
@@ -55,11 +59,7 @@ export function Meter({
         className="absolute inset-0 rounded-full"
         style={{ background: `color-mix(in srgb, ${fill} 18%, var(--surface))` }}
       />
-      <span
-        aria-hidden
-        className="absolute inset-y-0 left-0 rounded-full"
-        style={{ width: `${Math.max(0, Math.min(100, value))}%`, background: fill }}
-      />
+      <MeterFill value={value} color={fill} delay={delay} />
       {/* the 75% line */}
       <span
         aria-hidden

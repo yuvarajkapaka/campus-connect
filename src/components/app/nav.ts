@@ -2,6 +2,7 @@ import {
   CalendarDays,
   ClipboardCheck,
   GraduationCap,
+  IdCard,
   IndianRupee,
   MessagesSquare,
   Newspaper,
@@ -42,6 +43,7 @@ const academics: Record<Role, NavGroup> = {
       { href: "/attendance", label: "Attendance", short: "Attend.", icon: ClipboardCheck },
       { href: "/results", label: "Results", short: "Results", icon: GraduationCap },
       { href: "/fees", label: "Fee collection", short: "Fees", icon: IndianRupee },
+      { href: "/people", label: "People", short: "People", icon: IdCard },
     ],
   },
 };

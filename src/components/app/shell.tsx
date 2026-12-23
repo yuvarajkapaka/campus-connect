@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { MotionConfig, motion } from "framer-motion";
-import { LogOut, Menu, Pin, Plus, Search } from "lucide-react";
+import { MotionConfig, motion } from "motion/react";
+import { Bell, LogOut, Menu, Pin, Plus, Search } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { signOut } from "@/lib/actions";
-import { springFast } from "@/lib/motion";
+import { ease, springFast } from "@/lib/motion";
 import { Avatar } from "@/components/ui/avatar";
 import { Button, IconButton } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -27,7 +27,23 @@ function isTyping(target: EventTarget | null) {
   return el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
 }
 
-function NavLink({ item, on, count }: { item: NavItem; on: boolean; count: number | null }) {
+/**
+ * Tells the shell which page is on its way, so the marker can move the moment you click
+ * instead of when the server answers. Has to live inside the Link it reports on.
+ */
+function Leaving({ href, onChange }: { href: string; onChange: (href: string, pending: boolean) => void }) {
+  const { pending } = useLinkStatus();
+  useEffect(() => {
+    if (!pending) return;
+    onChange(href, true);
+    return () => onChange(href, false);
+  }, [pending, href, onChange]);
+  return null;
+}
+
+type OnLeaving = (href: string, pending: boolean) => void;
+
+function NavLink({ item, on, count, onLeaving }: { item: NavItem; on: boolean; count: number | null; onLeaving: OnLeaving }) {
   return (
     <Link
       href={item.href}
@@ -42,8 +58,12 @@ function NavLink({ item, on, count }: { item: NavItem; on: boolean; count: numbe
           layoutId="nav-marker"
           transition={springFast}
           className="absolute inset-0 rounded-btn bg-sunken"
-        />
+        >
+          {/* A marigold index tab on the edge, like a divider in a file. */}
+          <span className="absolute inset-y-1.5 -left-3 w-[3px] rounded-r-full bg-accent" />
+        </motion.span>
       ) : null}
+      <Leaving href={item.href} onChange={onLeaving} />
       <item.icon size={16} aria-hidden className="relative" />
       <span className="relative flex-1">{item.label}</span>
       {count ? (
@@ -55,23 +75,81 @@ function NavLink({ item, on, count }: { item: NavItem; on: boolean; count: numbe
   );
 }
 
+const PULSE_MS = 20_000;
+
+/** Unread counts: the server's numbers on every render, topped up by a light poll while the tab is visible. */
+function useUnread(chats: number, notifications: number) {
+  const [counts, setCounts] = useState({ chats, notifications });
+  useEffect(() => setCounts({ chats, notifications }), [chats, notifications]);
+  useEffect(() => {
+    async function pulse() {
+      if (document.hidden) return;
+      try {
+        const res = await fetch("/api/pulse", { cache: "no-store" });
+        if (res.ok) setCounts(await res.json());
+      } catch {
+        // Offline for a moment. The next tick tries again.
+      }
+    }
+    const timer = window.setInterval(pulse, PULSE_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+  return counts;
+}
+
+function BellLink({ count, on }: { count: number; on: boolean }) {
+  // Rings once when something new arrives. Never on load, never on a loop.
+  const [{ last, rings }, setBell] = useState({ last: count, rings: 0 });
+  if (count !== last) setBell({ last: count, rings: count > last ? rings + 1 : rings });
+  return (
+    <Link
+      href="/notifications"
+      aria-current={on ? "page" : undefined}
+      aria-label={count ? `Notifications, ${count} unread` : "Notifications"}
+      title="Notifications"
+      className={cn(
+        "relative inline-flex size-8 items-center justify-center rounded-btn transition-colors duration-150 hover:bg-sunken",
+        on ? "bg-sunken text-ink" : "text-muted hover:text-ink",
+      )}
+    >
+      <motion.span
+        key={rings}
+        className="flex origin-top"
+        animate={rings ? { rotate: [0, 16, -11, 6, 0] } : undefined}
+        transition={{ duration: 0.75, ease }}
+      >
+        <Bell size={17} aria-hidden />
+      </motion.span>
+      {count ? (
+        <span aria-hidden className="absolute -right-0.5 -top-0.5 flex">
+          <Count>{count > 9 ? "9+" : count}</Count>
+        </span>
+      ) : null}
+    </Link>
+  );
+}
+
 export function Shell({
-  unread,
+  unread: unreadChats,
+  notifications,
   rail,
   children,
 }: {
   unread: number;
+  notifications: number;
   rail: RailData;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const counts = useUnread(unreadChats, notifications);
+  const unread = counts.chats;
   const { user, setComposerOpen, openPalette, composerOpen, paletteOpen } = useStore();
   const groups = navFor(user.role);
   const tabs = mobileTabsFor(user.role);
   // Registers, mark sheets and ledgers need the room the right rail would take.
   const wide =
     pathname.startsWith("/chats") ||
-    (user.role !== "student" && ["/attendance", "/results", "/fees"].some((p) => pathname.startsWith(p)));
+    (user.role !== "student" && ["/attendance", "/results", "/fees", "/people"].some((p) => pathname.startsWith(p)));
 
   // Global shortcuts: ⌘K or / for search, N for a new post.
   useEffect(() => {
@@ -96,7 +174,13 @@ export function Shell({
     return () => document.removeEventListener("keydown", onKey);
   }, [openPalette, setComposerOpen, composerOpen, paletteOpen]);
 
-  const active = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  const [leavingFor, setLeavingFor] = useState<string | null>(null);
+  const onLeaving = useCallback<OnLeaving>(
+    (href, pending) => setLeavingFor((now) => (pending ? href : now === href ? null : now)),
+    [],
+  );
+  const here = leavingFor ?? pathname;
+  const active = (href: string) => (href === "/" ? here === "/" : here.startsWith(href));
   const countFor = (href: string) => (href === "/chats" && unread > 0 ? unread : null);
 
   return (
@@ -112,14 +196,10 @@ export function Shell({
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-paper px-3 md:hidden">
         <Wordmark />
         <div className="flex items-center gap-1">
+          <BellLink count={counts.notifications} on={pathname === "/notifications"} />
           <IconButton label="Search" onClick={() => openPalette("pointer")}>
             <Search size={18} aria-hidden />
           </IconButton>
-          <form action={signOut} className="flex">
-            <IconButton label="Sign out" type="submit">
-              <LogOut size={18} aria-hidden />
-            </IconButton>
-          </form>
           <IconButton label="Pin a notice" variant="accent" onClick={() => setComposerOpen(true)}>
             <Plus size={18} aria-hidden />
           </IconButton>
@@ -131,15 +211,18 @@ export function Shell({
         <aside className="sticky top-0 hidden h-dvh w-[220px] shrink-0 flex-col border-r border-line px-3 py-5 md:flex">
           <Wordmark />
 
-          <button
-            type="button"
-            onClick={() => openPalette("pointer")}
-            className="mt-5 flex h-8 items-center gap-2 rounded-btn border border-line-strong bg-surface px-2 text-[13px] text-muted transition-colors duration-150 hover:border-muted hover:text-ink"
-          >
-            <Search size={14} aria-hidden />
-            <span className="flex-1 text-left">Search campus</span>
-            <Kbd>/</Kbd>
-          </button>
+          <div className="mt-5 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => openPalette("pointer")}
+              className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-btn border border-line-strong bg-surface px-2 text-[13px] text-muted transition-colors duration-150 hover:border-muted hover:text-ink"
+            >
+              <Search size={14} aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-left">Search</span>
+              <Kbd>/</Kbd>
+            </button>
+            <BellLink count={counts.notifications} on={pathname === "/notifications"} />
+          </div>
 
           <nav aria-label="Main" className="mt-4 flex flex-col gap-4">
             {groups.map((group) => (
@@ -147,7 +230,7 @@ export function Shell({
                 <p className="meta mb-1 px-2 text-[10px] text-muted">{group.label}</p>
                 <div className="flex flex-col gap-0.5">
                   {group.items.map((item) => (
-                    <NavLink key={item.href} item={item} on={active(item.href)} count={countFor(item.href)} />
+                    <NavLink key={item.href} item={item} on={active(item.href)} count={countFor(item.href)} onLeaving={onLeaving} />
                   ))}
                 </div>
               </div>
@@ -167,7 +250,7 @@ export function Shell({
             <ThemeToggle />
             <div className="flex items-center gap-2.5 border-t border-line pt-3">
               <Avatar name={user.name} />
-              <div className="min-w-0 flex-1">
+              <Link href="/account" title="Your account" className="min-w-0 flex-1 rounded-btn hover:underline">
                 <p className="truncate text-[13px] font-medium leading-4">{user.name}</p>
                 <p className="meta truncate text-muted">
                   {user.role === "student"
@@ -176,7 +259,7 @@ export function Shell({
                       ? `${user.dept} · Faculty`
                       : "Academic office"}
                 </p>
-              </div>
+              </Link>
               <form action={signOut} className="flex">
                 <IconButton label="Sign out" type="submit">
                   <LogOut size={16} aria-hidden />
@@ -187,7 +270,12 @@ export function Shell({
         </aside>
 
         <main id="main" className="min-w-0 flex-1 px-4 pb-28 pt-6 md:px-8 md:pb-16 md:pt-8">
-          <div className={cn("mx-auto", wide ? "max-w-[900px]" : "max-w-[680px]")}>{children}</div>
+          <div
+            data-leaving={leavingFor !== null}
+            className={cn("page mx-auto", wide ? "max-w-[900px]" : "max-w-[680px]")}
+          >
+            {children}
+          </div>
         </main>
 
         {wide ? null : <RightRail data={rail} />}
@@ -199,7 +287,7 @@ export function Shell({
         className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {[...tabs, { href: "/more", label: "More", short: "More", icon: Menu }].map((item) => {
-          const on = item.href === "/more" ? pathname.startsWith("/more") : active(item.href);
+          const on = active(item.href);
           const count = countFor(item.href);
           return (
             <Link
@@ -218,6 +306,7 @@ export function Shell({
                   className="absolute inset-x-5 top-0 h-0.5 bg-accent"
                 />
               ) : null}
+              <Leaving href={item.href} onChange={onLeaving} />
               <span className="relative">
                 <item.icon size={20} aria-hidden />
                 {count ? (

@@ -1,15 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "motion/react";
 import { CircleCheck, CreditCard, Landmark, ReceiptText, Smartphone, TriangleAlert, X } from "lucide-react";
 import { payFee } from "@/lib/academic-actions";
 import type { FeeItem } from "@/lib/academic-types";
 import { cn } from "@/lib/cn";
 import { rupees } from "@/lib/format";
 import { enter, pinDrop, spring, stagger } from "@/lib/motion";
+import { CountUp, DrawnCheck } from "@/components/ui/motion-bits";
 import { PageHeader } from "@/components/app/page-header";
 import { Button, IconButton } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -131,7 +132,7 @@ function Checkout({ fee, onClose }: { fee: FeeItem | null; onClose: () => void }
                 className="p-5 text-center"
                 role="status"
               >
-                <CircleCheck size={36} aria-hidden className="mx-auto text-green-text" />
+                <DrawnCheck size={40} className="mx-auto text-green-text" />
                 <p className="mt-2 font-serif text-[26px] font-semibold leading-8">Paid. One less thing.</p>
                 <p className="mt-1 text-sm text-muted">
                   {rupees(fee.amount)} for {fee.title.toLowerCase()} via {method}.
@@ -215,6 +216,15 @@ function Challan({ fee, onPay }: { fee: FeeItem; onPay: () => void }) {
 
 export function StudentFees({ fees }: { fees: FeeItem[] }) {
   const [paying, setPaying] = useState<FeeItem | null>(null);
+  // After the first paint a challan never "enters": once paid, the same slip glides down to the paid pile.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => setSettled(true), []);
+  const slip = (id: string, i: number) => ({
+    layoutId: `fee-${id}`,
+    initial: settled ? (false as const) : enter.initial,
+    animate: enter.animate,
+    transition: { ...spring, delay: stagger(i), layout: { ...spring, duration: 0.6 } },
+  });
 
   const due = fees.filter((f) => !f.paid);
   const paid = fees.filter((f) => f.paid);
@@ -230,11 +240,12 @@ export function StudentFees({ fees }: { fees: FeeItem[] }) {
             : "Nothing due"
         }
         title={<em>Fees</em>}
+        note={overdue.length ? `${overdue[0].title.split(" ·")[0].toLowerCase()} is overdue!` : due.length ? undefined : "all clear"}
         action={
           <div className="text-right">
             <p className="meta text-muted">Total due</p>
             <p className={cn("text-[34px] font-semibold leading-9 tabular-nums", overdue.length > 0 && "text-red-text")}>
-              {rupees(total)}
+              <CountUp value={total} format={rupees} />
             </p>
           </div>
         }
@@ -249,7 +260,7 @@ export function StudentFees({ fees }: { fees: FeeItem[] }) {
               <h2 className="meta mb-2.5 flex items-center gap-3 text-muted after:h-px after:flex-1 after:bg-line">To pay</h2>
               <ul className="flex flex-col gap-2.5">
                 {due.map((f, i) => (
-                  <motion.li key={f.id} initial={enter.initial} animate={enter.animate} transition={{ ...spring, delay: stagger(i) }}>
+                  <motion.li key={f.id} {...slip(f.id, i)}>
                     <Challan fee={f} onPay={() => setPaying(f)} />
                   </motion.li>
                 ))}
@@ -266,12 +277,7 @@ export function StudentFees({ fees }: { fees: FeeItem[] }) {
               <h2 className="meta mb-2.5 flex items-center gap-3 text-muted after:h-px after:flex-1 after:bg-line">Paid</h2>
               <ul className="flex flex-col gap-2.5">
                 {paid.map((f, i) => (
-                  <motion.li
-                    key={f.id}
-                    initial={enter.initial}
-                    animate={enter.animate}
-                    transition={{ ...spring, delay: stagger(due.length + i) }}
-                  >
+                  <motion.li key={f.id} {...slip(f.id, due.length + i)}>
                     <Challan fee={f} onPay={() => {}} />
                   </motion.li>
                 ))}
